@@ -2,7 +2,7 @@
 title: wsctl v1 迁移与首期施工计划（M1 至 M4）
 summary: 第一阶段从 tools/ws.py 迁移至 wsctl Go CLI 的 M1-M4 拆解、基准样本快照、阶段准出门禁与退役清单
 doc_type: plan
-plan_status: proposed
+plan_status: active
 created: 2026-12-02
 updated: 2026-12-02
 based_on:
