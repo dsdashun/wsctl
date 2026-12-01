@@ -1,6 +1,7 @@
 ---
 title: wsctl 架构设计与契约规范
-summary: 定义 wsctl 的定位边界、.ws.yaml 配置契约（Schema v1）、WS-* 校验规则码、Go 四层包架构、CLI 命令树及 M1-M4 演进路线
+summary: 定义 wsctl 的定位边界、.ws.yaml 配置契约（Schema v1）、WS-* 校验规则码、Go 四层包架构与 CLI 命令契约
+doc_type: spec
 updated: 2026-12-02
 ---
 
@@ -426,12 +427,3 @@ flowchart LR
 - **`2`**：命令行参数错误、找不到 `.ws.yaml`、`.ws.yaml` 解析或版本门禁失败、调用当前工作区未启用的模块命令、目标路径违反仓外写入安全边界、或文件系统读写异常。
 
 当用户调用未开启模块的专属命令（例如在 `team: false` 的工作区运行 `wsctl team`，或在 `projects: false` 时运行 `wsctl engagements`）时，CLI 必须立即返回退出码 `2` 并输出明确的引导信息，说明需在 `.ws.yaml` 中开启对应模块，禁止输出空表格误导用户。
-
----
-
-## 六 四阶段演进路线（M1 至 M4）
-
-1. **M1：核心骨架与 `check` 全量等价**：落地 `config`、`diag`、`frontmatter`、`model`、`loader`、`validator` 与 `wsctl check`/`version`，完成全部 `WS-*` 规则表驱动单测，并与真实仓库 `ws.py --check` 对拍达到 0 ERROR 误差。
-2. **M2：只读视图投影与 `export` 全量对拍**：落地 `renderer` 全部分支与 `index`、`status`、`overview`、`milestones`、`engagements`、`team`、`decisions`、`weekly-draft`、`export` 子命令，跑通自动化视图对拍脚本。
-3. **M3：`issue` 读写闭环与异质仓验证**：落地 `mutate` 层、`issue` 子命令族与 `init` 脚手架，完成黑盒写路径回读测试及单项目精简工作区（关闭 `team`/`portfolio`/`projects`）端到端验收。
-4. **M4：跨平台发布与 `ws.py` 退役**：完成性能基准、JSON/Verbose 可调试性核验与多平台构建；在团队仓双轨并行一周无异常后，更新团队仓 `AGENTS.md` 与文档指向 `wsctl`，退役 `tools/ws.py`。

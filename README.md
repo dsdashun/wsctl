@@ -6,11 +6,12 @@
 
 ## 文档索引
 
-| 文档 | 用途 |
-|---|---|
-| [AGENTS.md](AGENTS.md) | 本仓 Coding Agent 入口契约、读序与工程不变量 |
-| [docs/specs/01-architecture-and-contract.md](docs/specs/01-architecture-and-contract.md) | 架构设计、`.ws.yaml` 契约（Schema v1）、`WS-*` 规则码、Go 包边界与演进路线 |
-| [docs/specs/02-acceptance-plan.md](docs/specs/02-acceptance-plan.md) | 五层验收金字塔、全量对拍方案、异质仓用例与 M1 至 M4 准出门禁 |
+| 文档 | 类别 | 用途 |
+|---|---|---|
+| [AGENTS.md](AGENTS.md) | 入口契约 | 本仓 Coding Agent 必读顺序、文档分层引用约定与工程不变量 |
+| [docs/specs/01-architecture-and-contract.md](docs/specs/01-architecture-and-contract.md) | 持久契约 | 架构设计、`.ws.yaml` 契约（Schema v1）、`WS-*` 规则码、Go 包边界与 CLI 契约 |
+| [docs/specs/02-acceptance-spec.md](docs/specs/02-acceptance-spec.md) | 持久契约 | 五层验收金字塔、全量对拍规范、异质仓用例与性能/可调试性门槛 |
+| [docs/plans/2026-12-02-v1-migration.md](docs/plans/2026-12-02-v1-migration.md) | 阶段计划 | 第一阶段从 `tools/ws.py` 迁移至 `wsctl` 的 M1 至 M4 拆解、基准快照与退役门禁 |
 
 ## 规划中的命令树
 

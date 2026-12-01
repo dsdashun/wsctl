@@ -1,12 +1,15 @@
 ---
-title: wsctl CLI 验收方案与准出门禁规范
-summary: 定义 wsctl 的五层验收金字塔、WS-* 规则覆盖矩阵、CLI 黑盒读写闭环用例、真实工作区全量对拍方案及 M1-M4 准出门禁
+title: wsctl CLI 验收标准规范
+summary: 定义 wsctl 的长期验收标准，包含五层验收金字塔、WS-* 规则覆盖矩阵、CLI 黑盒读写闭环用例、全量对拍规范与性能可调试性门槛
+doc_type: spec
 updated: 2026-12-02
+based_on:
+  - docs/specs/01-architecture-and-contract.md
 ---
 
-# wsctl CLI 验收方案与准出门禁规范
+# wsctl CLI 验收标准规范
 
-本规范定义 `wsctl` 从开发期到替代 `tools/ws.py` 正式上线期间的完整验收标准。所有阶段交付必须以一手实测结果作为准出依据。
+本规范定义 `wsctl` 的长期验收标尺与质量门槛，各项规则码、配置契约与状态流转不变量以 [架构设计与契约规范](01-architecture-and-contract.md) 为准。阶段性施工排期与具体版本对拍基线见 `docs/plans/` 下的对应计划文档。
 
 ---
 
@@ -66,7 +69,7 @@ updated: 2026-12-02
 
 1. **事项创建闭环（`issue new` -> `check` -> 回读）**
    - 用中文姓名传入 `--owner` 和 `--participants`（其中故意夹带一名与 `--owner` 相同的人员以及重复姓名），验证自动解析为人员 ID、自动去重且剔除主责。
-   - 不传 `--next-check` 创建活跃项，验证落盘文件自动填入 `today + 7 天` 且为裸 ISO 日期，frontmatter 键序与 Spec §4.3 一致、无 YAML alias。
+   - 不传 `--next-check` 创建活跃项，验证落盘文件自动填入 `today + 7 天` 且为裸 ISO 日期，frontmatter 键序与 [架构设计与契约规范 §4.2-4.3](01-architecture-and-contract.md#43-mutate-状态流转不变量issue-new--issue-log) 一致、无 YAML alias。
    - 立即在工作区执行 `wsctl check --today <同日>`，断言退出码 `0` 且无新增 `ERROR`。
 2. **编号归一化与查看闭环（`issue show`）**
    - 分别执行 `wsctl issue show 1`、`wsctl issue show ISS-1`、`wsctl issue show ISS-00001`，断言三者输出完全一致，顶部摘要正确展示状态、主责与协同人员中文名。
@@ -82,14 +85,11 @@ updated: 2026-12-02
    - 检查导出的 Markdown 视图：非导出生成的仓内文件链接已转为 `file://` URI，相互引用的生成视图保留相对链接。
    - 传仓库内部相对路径或子目录给 `wsctl export --out` 与 `wsctl team --csv`，断言命令立即报错拒绝（退出码 `2`）且未在仓库内创建任何文件。
 
-### 3.3 L3：真实工作区全量对拍方案（Parity Test）
+### 3.3 L3：真实工作区全量对拍规范（Parity Test）
 
-#### 基准样本与已知基线
+#### 基准样本选取原则
 
-以 `data-platform-workspace`（固定 `--today 2026-12-02`）作为基准样本。已知基准输出（来自现行 `tools/ws.py --check --today 2026-12-02`）：
-
-- 统计计数：人员 35、方向 5、里程碑 6、客户项目 4、决策与 ADR 8、重点事项 12 活跃 / 12 总计、图源 4、参考原文 5、归档 2。
-- 校验结果：0 条 `ERROR`，4 条 `WARN`（含 2 条方向里程碑逾期与 2 条客户项目截止日逾期）。
+对拍须选定至少一个全模块启用的真实工作区作为基准样本，并在执行时固定 `--today` 参数以保证逾期计算与周报时间窗可复现；具体样本名称、冻结日期与实体基线计数在各期施工计划（`docs/plans/`）中登记。
 
 #### 自动化对拍命令清单
 
@@ -122,7 +122,7 @@ updated: 2026-12-02
 ### 3.4 L4：异质工作区与异常边界验收
 
 1. **单项目精简工作区（通用性试金石）**
-   - 在空临时目录执行 `wsctl init --preset project` 生成如契约 Spec 示例 B 所示的配置（`team: false`, `portfolio: false`, `projects: false`）。
+   - 在空临时目录执行 `wsctl init --preset project` 生成如 [架构设计与契约规范 §2.5 示例 B](01-architecture-and-contract.md#示例-b单项目精简工作区异质场景验证基准) 所示的配置（`team: false`, `portfolio: false`, `projects: false`）。
    - 执行全流程：`wsctl check`（0 ERROR）-> `wsctl index` -> 新建 `decisions/0001-arch.md` 并运行 `wsctl decisions` -> 执行 `wsctl issue new --scope project --owner zhang-san ...`、`wsctl issue log 1 "推进完成" --status done`、`wsctl issue by-member` -> 再次 `wsctl check`（0 ERROR）。
    - 验证禁用拦截：在该工作区运行 `wsctl team`、`wsctl overview`、`wsctl milestones`、`wsctl engagements`，断言全部返回退出码 `2` 且报错提示需开启对应 `.ws.yaml` 模块。
 2. **寻根与目录无关性**
@@ -144,14 +144,3 @@ updated: 2026-12-02
    - 执行 `wsctl check --verbose`，`stderr` 必须输出命中的 `.ws.yaml` 路径、启用模块清单、扫描文件数与各阶段耗时。
    - 人工抽查：在临时复制仓库中人为制造 3 处错误（带引号日期、断链、倒序错误变更记录），核对 `wsctl check` 输出的 `file:line:col` 与源文件实际行列完全一致。
 3. **跨平台零 CGo 构建**：在 `CGO_ENABLED=0` 下完成 `linux/amd64`、`darwin/arm64`、`windows/amd64` 三个目标平台构建且无警告错误。
-
----
-
-## 四 分阶段里程碑准出门禁（M1 至 M4）
-
-| 里程碑 | 必须全部通过的准出门禁 | 未满足时的处理 |
-|---|---|---|
-| **M1（骨架与 `check`）** | L1 中 `config` / `frontmatter` / `loader` / `validator` 全部规则单测通过（`-race` 0 竞态）；L3 中 `check` 与 `check --strict` 对拍 0 ERROR 漏报/误报；L4 配置与版本门禁全通过 | 禁止进入 M2 视图开发 |
-| **M2（只读视图与 `export`）** | L1 中 `renderer` 单测全绿；L3 中序号 1 至 13 全部只读视图与 `export` 自动化对拍通过（仅含白名单差异） | 禁止进入 M3 写路径开发 |
-| **M3（`issue` 写闭环与通用性）** | L2 四组黑盒读写闭环用例全绿；L4 单项目精简仓与故障注入用例全绿 | 禁止进入团队仓试用切换 |
-| **M4（正式交付与 `ws.py` 退役）** | L5 性能、JSON/Verbose 可调试性与三平台构建全绿；在 `data-platform-workspace` 上双轨并行运行至少 1 周且对拍无新增差异；`data-platform-workspace` 的 `AGENTS.md`、`README.md` 与 CI 同步切换至 `wsctl` | 继续保持 `tools/ws.py` 双轨兜底，不得提前删除 |
