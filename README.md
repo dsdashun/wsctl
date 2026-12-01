@@ -2,7 +2,7 @@
 
 基于 Git 的 Markdown + YAML 结构化工作区管理 CLI（Go 实现），用于替代单文件 `tools/ws.py`，在保持零数据库、纯文本单一事实源（SSOT）的前提下，提供可调试、可测试、通过 `.ws.yaml` 驱动的跨工作区复用能力。
 
-> **当前阶段**：Spec-First 归档阶段。本仓已完成架构契约与验收方案沉淀，尚未编写 Go 代码，后续将按 M1 至 M4 分阶段实现与对拍验证。
+> **当前阶段**：M1 至 M4 Go 实现与 L1 至 L5 技术验收门禁已全部通过，当前处于 `data-platform-workspace` 双轨并行试跑期（保留 `tools/ws.py` 兜底观察）。
 
 ## 文档索引
 
@@ -13,7 +13,7 @@
 | [docs/specs/02-acceptance-spec.md](docs/specs/02-acceptance-spec.md) | 持久契约 | 五层验收金字塔、全量对拍规范、异质仓用例与性能/可调试性门槛 |
 | [docs/plans/20261202-v1-migration.md](docs/plans/20261202-v1-migration.md) | 阶段计划 | 第一阶段从 `tools/ws.py` 迁移至 `wsctl` 的 M1 至 M4 拆解、基准快照与退役门禁 |
 
-## 规划中的命令树
+## 命令树
 
 所有功能统一收口为 Cobra 子命令，通过仓库根目录 `.ws.yaml` 控制模块开关与枚举字典：
 

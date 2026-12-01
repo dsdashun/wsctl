@@ -84,3 +84,17 @@ based_on:
 1. **双轨并行试跑（不少于 1 周）**：日常提交与周五严格检查同时跑 `wsctl check --strict` 与 `python3 tools/ws.py --check --strict`，确认连续一周 0 新增非白名单差异。
 2. **团队仓契约切换**：在 `data-platform-workspace` 更新 `AGENTS.md`、`README.md`、`docs/schema.md`、`docs/常用场景操作指南.md` 与 CI 工作流，将调用入口正式从 `python3 tools/ws.py` 切至 `wsctl`。
 3. **归档退役旧脚本**：确认无外部脚本仍直接调用 `tools/ws.py` 后移除或归档 `tools/ws.py`，并在本计划文件将 `plan_status` 更新为 `completed`。
+
+---
+
+## 六 技术验收实测记录（2026-12-02）
+
+| 验收层级 | 实测命令 / 范围 | 实测结果 | 状态 |
+|---|---|---|---|
+| **L1 单元测试** | `make test`（`go test -count=1 -race ./...`） | `config`、`diag`、`frontmatter`、`loader`、`mutate`、`renderer`、`scaffold`、`validator` 全通过（0 竞态） | 通过 |
+| **L2 黑盒闭环** | `e2e.TestL2BlackBoxWriteLoops`（真实编译二进制） | `issue new`/`show`/`log`/状态流转/原子拒绝、`export --out`/`--check` 与仓内拦截全通过 | 通过 |
+| **L3 全量对拍** | `make parity`（13 组命令对拍 `data-platform-workspace`） | 13 组全部 `PASS`（4 条 WARN 与 14 个导出文件对齐，CSV 含 BOM 字节一致） | 通过 |
+| **L4 异质与故障注入** | `e2e.TestL4HeterogeneousAndFaultInjection` | 单项目预设全流程、禁用模块退码 `2`、深层子目录寻根、版本门禁及损坏/只读注入全通过 | 通过 |
+| **L5 性能与构建** | 10 次 `wsctl check` 计时、`--format json \| jq`、`--verbose`、三错行列抽检、`make build-all` | 首次 `41.2 ms`、中位 `41.1 ms`（`ws.py` 中位 `151.4 ms`）；JSON 与 `--verbose` 正常；三平台零 CGo 编译产物体积 `3.7M` 至 `4.0M` | 通过 |
+
+当前已具备进入第五节第 1 步（`data-platform-workspace` 1 周双轨并行试跑）的全部技术前置条件，因此本计划保持 `plan_status: active`，暂不修改团队仓入口或移除 `tools/ws.py`。
