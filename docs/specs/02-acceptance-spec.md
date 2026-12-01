@@ -118,6 +118,7 @@ based_on:
 1. **CLI 自引用提示文案**：旧输出中的 `python3 tools/ws.py ...` 提示语替换为 `wsctl ...`（含生成文件首行注释）。
 2. **周报底稿提示语配置化**：`wsctl weekly-draft` 顶部提示语从 `.ws.yaml` 的 `weekly.header_note` 读取，不再在二进制中硬编码特定方向名称。
 3. **`check` 诊断格式升级**：`wsctl check` 新增 `[WS-*]` 规则码与 `:line:col` 位置前缀；对拍脚本剥离规则码与行列号前缀后，按“严重级别 + 文件路径 + 问题语义”逐条匹配，确认无漏报、无误报。
+4. **通用数量与作用域去硬编码**：`index` 与 `overview` 中原硬编码的“五个投入方向”与“团队级决策”改由 `.ws.yaml` 实际方向数量与 `workspace.root_scope_label` 动态生成。
 
 ### 3.4 L4：异质工作区与异常边界验收
 

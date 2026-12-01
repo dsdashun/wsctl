@@ -84,6 +84,16 @@ func newRootCmd(app *appCtx) *cobra.Command {
 	cmd.AddCommand(
 		newVersionCmd(app),
 		newCheckCmd(app),
+		newIndexCmd(app),
+		newStatusCmd(app),
+		newOverviewCmd(app),
+		newMilestonesCmd(app),
+		newEngagementsCmd(app),
+		newTeamCmd(app),
+		newDecisionsCmd(app),
+		newWeeklyDraftCmd(app),
+		newExportCmd(app),
+		newIssueCmd(app),
 	)
 	return cmd
 }
@@ -160,6 +170,28 @@ func (a *appCtx) loadAndValidate(validateAll bool) (*config.Config, *model.Works
 		totalStart:  t0,
 	}
 	return cfg, ws, col, today, timings, nil
+}
+
+func (a *appCtx) loadChecked(validateAll bool) (*config.Config, *model.Workspace, *diag.Collector, time.Time, *runTimings, error) {
+	cfg, ws, col, today, timings, err := a.loadAndValidate(validateAll)
+	if err != nil {
+		return nil, nil, nil, time.Time{}, nil, err
+	}
+	if col.HasErrors() {
+		for _, d := range col.Errors() {
+			fmt.Fprintln(a.stderr, d.String())
+		}
+		fmt.Fprintf(a.stderr, "\n%d 个错误。\n", len(col.Errors()))
+		return nil, nil, nil, time.Time{}, nil, &ExitError{Code: 1}
+	}
+	return cfg, ws, col, today, timings, nil
+}
+
+func (a *appCtx) strictCheck(col *diag.Collector) error {
+	if a.strict && col.HasWarnings() {
+		return &ExitError{Code: 1, Msg: fmt.Sprintf("严格模式失败：存在 %d 条提醒。", len(col.Warnings()))}
+	}
+	return nil
 }
 
 func (a *appCtx) printVerbose(cfg *config.Config, ws *model.Workspace, timings *runTimings, stageName string, extraDur time.Duration) {
