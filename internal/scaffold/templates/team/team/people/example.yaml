@@ -1,0 +1,10 @@
+id: example
+name: 示例成员
+role: leader
+blocks:
+  - demo
+duties:
+  - 安全接口人
+status: active
+updated: {{TODAY}}
+note: 初始化示例成员，请按需替换

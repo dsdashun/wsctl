@@ -94,6 +94,7 @@ func newRootCmd(app *appCtx) *cobra.Command {
 		newWeeklyDraftCmd(app),
 		newExportCmd(app),
 		newIssueCmd(app),
+		newInitCmd(app),
 	)
 	return cmd
 }

@@ -1,0 +1,85 @@
+schema_version: 1
+min_cli_version: "0.1.0"
+
+workspace:
+  name: 团队多方向工作区
+  root_scope: team
+  root_scope_label: 团队级
+
+modules:
+  archive: true
+  references: true
+  decisions: true
+  issues: true
+  team: true
+  portfolio: true
+  projects: true
+  diagrams: true
+
+rules:
+  line_limit: 150
+  ref_max_kb: 500
+  diagram_max_kb: 500
+  people_stale_days: 180
+  issue_active_warn_limit: 40
+  changelog_heading: "## 变更记录"
+  tombstone_prefix: "> 本页已"
+  no_frontmatter_globs:
+    - "README.md"
+    - "AGENTS.md"
+    - "portfolio/README.md"
+    - "decisions/README.md"
+    - "archive/README.md"
+    - "references/README.md"
+    - "issues/README.md"
+    - "portfolio/*/README.md"
+    - "portfolio/*/design/README.md"
+    - "portfolio/*/product/README.md"
+    - "portfolio/*/design/adr/README.md"
+  forbid_manual_index_globs:
+    - "portfolio/*/design/README.md"
+    - "portfolio/*/product/README.md"
+
+governance:
+  required_docs:
+    - "00-charter.md"
+    - "team/README.md"
+  scan_dirs:
+    - "docs"
+  index_order:
+    - "00-charter.md"
+    - "docs/schema.md"
+    - "team/README.md"
+
+portfolio:
+  blocks:
+    - demo
+
+weekly:
+  progress_heading_pattern: "^## 一 当前进展"
+
+enums:
+  roles:
+    - { id: leader, label: 负责人 }
+    - { id: pm, label: 产品经理 }
+    - { id: tl, label: 技术负责人 }
+    - { id: dev, label: 研发 }
+    - { id: fe, label: 前端 }
+    - { id: test, label: 测试 }
+    - { id: ops, label: 运维 }
+  also_roles:
+    - { id: pm, label: 产品经理 }
+    - { id: tl, label: 技术负责人 }
+  tags: [ai, arch, frontend, security, db, data]
+  duties: [安全接口人]
+  health: [正常, 关注, 风险, 未知]
+  milestone_status: [未开始, 进行中, 已达成, 延期, 取消]
+  milestone_closed: [已达成, 取消]
+  project_types: [交付, 试用, 部署, 运维, 调研]
+  project_status: [待启动, 待部署, 推进中, 试用中, 已部署, 已交付, 暂停, 已结束]
+  project_closed: [已部署, 已交付, 已结束, 暂停]
+  source_types:
+    - { id: meeting, label: 会议纪要 }
+    - { id: product_doc, label: 产品文档 }
+    - { id: review, label: 评审意见 }
+    - { id: external_spec, label: 外部规范 }

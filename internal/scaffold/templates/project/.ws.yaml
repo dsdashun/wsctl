@@ -1,0 +1,51 @@
+schema_version: 1
+min_cli_version: "0.1.0"
+
+workspace:
+  name: 单项目研发工作区
+  root_scope: project
+  root_scope_label: 项目级
+
+modules:
+  archive: true
+  references: true
+  decisions: true
+  issues: true
+  team: false
+  portfolio: false
+  projects: false
+  diagrams: true
+
+rules:
+  line_limit: 150
+  ref_max_kb: 500
+  diagram_max_kb: 500
+  issue_active_warn_limit: 40
+  changelog_heading: "## 变更记录"
+  tombstone_prefix: "> 本页已"
+  no_frontmatter_globs:
+    - "README.md"
+    - "AGENTS.md"
+    - "decisions/README.md"
+    - "archive/README.md"
+    - "references/README.md"
+    - "issues/README.md"
+    - "design/README.md"
+
+governance:
+  required_docs:
+    - "00-charter.md"
+  scan_dirs:
+    - "docs"
+    - "design"
+    - "product"
+  index_order:
+    - "00-charter.md"
+    - "docs/schema.md"
+
+enums:
+  source_types:
+    - { id: meeting, label: 会议纪要 }
+    - { id: product_doc, label: 产品文档 }
+    - { id: review, label: 评审意见 }
+    - { id: external_spec, label: 外部规范 }
