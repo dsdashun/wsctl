@@ -12,6 +12,7 @@ import (
 	"github.com/dsdashun/wsctl/internal/diag"
 	"github.com/dsdashun/wsctl/internal/frontmatter"
 	"github.com/dsdashun/wsctl/internal/model"
+	"github.com/dsdashun/wsctl/internal/schema"
 	"gopkg.in/yaml.v3"
 )
 
@@ -26,6 +27,8 @@ func LoadWorkspace(cfg *config.Config, today time.Time, col *diag.Collector) (*m
 		ValidProjects: map[string]bool{},
 		UpdatedMap:    map[string]time.Time{},
 	}
+
+	schemas := schema.NewSet(cfg)
 
 	if cfg.Modules.Team {
 		ws.People = loadPeople(cfg, today, col)
@@ -44,7 +47,7 @@ func LoadWorkspace(cfg *config.Config, today time.Time, col *diag.Collector) (*m
 		ws.Archive = loadArchive(cfg, col)
 	}
 	if cfg.Modules.References {
-		ws.References = loadReferences(cfg, col)
+		ws.References = loadReferences(cfg, schemas, col)
 	}
 	if cfg.Modules.Diagrams {
 		ws.Diagrams = loadDiagrams(cfg, col)
@@ -53,7 +56,7 @@ func LoadWorkspace(cfg *config.Config, today time.Time, col *diag.Collector) (*m
 		ws.ValidProjects = collectValidProjects(cfg)
 	}
 	if cfg.Modules.Issues {
-		ws.Issues = loadIssues(cfg, today, ws.People, ws.ValidProjects, col)
+		ws.Issues = loadIssues(cfg, schemas, today, ws.People, ws.ValidProjects, col)
 	}
 
 	for _, b := range ws.Blocks {
@@ -160,6 +163,21 @@ func checkDateNode(node *yaml.Node, rel string, lineFallback, colFallback int, f
 		col.Errorf("WS-DATE-003", rel, line, column, "%s 日期格式应为 YYYY-MM-DD，实际为 %q", field, node.Value)
 		return time.Time{}, false, false
 	}
+}
+
+func parseDocDateValue(doc *frontmatter.Document, key string, allowNull bool) (time.Time, bool, bool) {
+	node, exists := doc.Node(key)
+	if !exists {
+		if allowNull {
+			return time.Time{}, true, false
+		}
+		return time.Time{}, false, false
+	}
+	dt, isNull, kind := frontmatter.ParseBareDate(node, allowNull)
+	if kind != frontmatter.DateOK {
+		return time.Time{}, false, false
+	}
+	return dt, isNull, true
 }
 
 func checkDocDate(doc *frontmatter.Document, key, rel string, allowNull, required bool, col *diag.Collector) (time.Time, bool, bool) {

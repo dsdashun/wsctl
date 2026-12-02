@@ -11,11 +11,12 @@ import (
 	"github.com/dsdashun/wsctl/internal/config"
 	"github.com/dsdashun/wsctl/internal/diag"
 	"github.com/dsdashun/wsctl/internal/model"
+	"github.com/dsdashun/wsctl/internal/schema"
 )
 
 var refDatePrefixRe = regexp.MustCompile(`^(\d{4}-\d{2}-\d{2})-.+\.md$`)
 
-func loadReferences(cfg *config.Config, col *diag.Collector) []model.Reference {
+func loadReferences(cfg *config.Config, schemas *schema.Set, col *diag.Collector) []model.Reference {
 	folder := filepath.Join(cfg.Root, "references")
 	info, err := os.Stat(folder)
 	if err != nil || !info.IsDir() {
@@ -62,30 +63,20 @@ func loadReferences(cfg *config.Config, col *diag.Collector) []model.Reference {
 		if !ok {
 			continue
 		}
-		if doc.Has("next_review") || doc.Has("review_by") {
-			col.Error("WS-REF-004", rel, 1, 1, "参考原文为冻结只读快照，不设 next_review")
-		}
-		if doc.Has("status") {
-			ln, cn := doc.FieldPos("status")
-			col.Error("WS-SCHEMA-002", rel, ln, cn, "参考原文不使用 status 字段")
-		}
-		title := checkRequiredString(doc, "title", rel, col)
-		summary := checkRequiredString(doc, "summary", rel, col)
-		origin := checkRequiredString(doc, "source_origin", rel, col)
+		schemas.Validate("reference", doc, rel, col)
 
+		title, _ := doc.String("title")
+		summary, _ := doc.String("summary")
+		origin, _ := doc.String("source_origin")
 		st, _ := doc.String("source_type")
-		if !config.HasIDLabel(cfg.Enums.SourceTypes, st) {
-			ln, cn := doc.FieldPos("source_type")
-			col.Errorf("WS-SCHEMA-003", rel, ln, cn, "source_type 不在枚举内：%q", st)
-		}
-		sDate, _, sOK := checkDocDate(doc, "source_date", rel, false, true, col)
-		cDate, _, cOK := checkDocDate(doc, "captured_on", rel, false, true, col)
+		sDate, _, sOK := parseDocDateValue(doc, "source_date", false)
+		cDate, _, cOK := parseDocDateValue(doc, "captured_on", false)
 		if sOK && mPrefix != nil && mPrefix[1] != formatDate(sDate) {
 			ln, cn := doc.FieldPos("source_date")
 			col.Errorf("WS-REF-003", rel, ln, cn, "文件名日期前缀 %s 与 source_date (%s) 不一致", mPrefix[1], formatDate(sDate))
 		}
 		scope, _ := doc.String("scope")
-		if scope != expectedScope {
+		if validScopes[scope] && scope != expectedScope {
 			ln, cn := doc.FieldPos("scope")
 			col.Errorf("WS-REF-002", rel, ln, cn, "scope 应为 %q，实际为 %q", expectedScope, scope)
 		}

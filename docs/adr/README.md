@@ -43,4 +43,4 @@
 
 | 编号 | 状态 | 日期 | 标题 | 文件 |
 |---|---|---|---|---|
-| `0001` | `proposed` | 2026-12-03 | 内置 Draft 2020-12 JSON Schema 校验引擎与 `wsctl schema` 导出 | [0001-embedded-json-schema-validation.md](0001-embedded-json-schema-validation.md) |
+| `0001` | `accepted` | 2026-12-03 | 内置 Draft 2020-12 JSON Schema 校验引擎与 `wsctl schema` 导出 | [0001-embedded-json-schema-validation.md](0001-embedded-json-schema-validation.md) |

@@ -1,0 +1,123 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://wsctl.local/schemas/issue.schema.json",
+  "title": "Issue Frontmatter",
+  "description": "issues/ISS-NNNNN.md 顶部 YAML frontmatter 契约。",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "id",
+    "title",
+    "issue_status",
+    "priority",
+    "scope",
+    "owner",
+    "created",
+    "updated",
+    "due",
+    "next_check",
+    "done_when"
+  ],
+  "x-ws-deprecated": {
+    "status": {
+      "code": "WS-SCHEMA-002",
+      "message": "重点事项请使用 issue_status 替代 status"
+    },
+    "next_review": {
+      "code": "WS-SCHEMA-002",
+      "message": "重点事项不使用 next_review，请使用 next_check"
+    },
+    "review_by": {
+      "code": "WS-SCHEMA-002",
+      "message": "重点事项不使用 next_review，请使用 next_check"
+    }
+  },
+  "properties": {
+    "id": {
+      "type": "string",
+      "pattern": "^ISS-\\d{5}$",
+      "x-ws-code": "WS-ISSUE-001",
+      "description": "事项编号（ISS-NNNNN，须与文件名一致）"
+    },
+    "title": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "\\S",
+      "description": "事项标题"
+    },
+    "issue_status": {
+      "type": "string",
+      "enum": ["open", "in_progress", "waiting", "blocked", "done", "dropped"],
+      "description": "事项状态（内置状态机）"
+    },
+    "priority": {
+      "type": "string",
+      "enum": ["P0", "P1", "P2"],
+      "description": "优先级"
+    },
+    "scope": {
+      "type": "string",
+      "x-ws-enum": "valid_scopes",
+      "x-ws-code": "WS-SCHEMA-006",
+      "description": "归属作用域（root_scope 或有效方向 ID）"
+    },
+    "project": {
+      "type": ["string", "null"],
+      "description": "可选：关联客户项目标识"
+    },
+    "owner": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "\\S",
+      "description": "主责人（启用 team 模块时须为有效人员 ID）"
+    },
+    "participants": {
+      "type": ["array", "null"],
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "pattern": "\\S"
+      },
+      "description": "可选：协同人 ID 列表（不可重复或包含 owner）"
+    },
+    "waiting_on": {
+      "type": ["string", "null"],
+      "description": "可选：等待对象或卡点说明"
+    },
+    "created": {
+      "type": "string",
+      "format": "date",
+      "description": "创建日期（YAML 裸 ISO 日期 YYYY-MM-DD）"
+    },
+    "updated": {
+      "type": "string",
+      "format": "date",
+      "description": "最近更新日期（YAML 裸 ISO 日期 YYYY-MM-DD）"
+    },
+    "due": {
+      "type": ["string", "null"],
+      "format": "date",
+      "description": "截止日期（YAML 裸 ISO 日期 YYYY-MM-DD 或 null）"
+    },
+    "next_check": {
+      "type": ["string", "null"],
+      "format": "date",
+      "description": "下次跟进日期（YAML 裸 ISO 日期 YYYY-MM-DD；活跃项必填，收口项可为 null）"
+    },
+    "done_when": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "\\S",
+      "description": "完成判据（DoD）"
+    },
+    "related": {
+      "type": ["array", "null"],
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "pattern": "\\S"
+      },
+      "description": "可选：关联仓库内文档相对路径列表"
+    }
+  }
+}

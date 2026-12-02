@@ -2,7 +2,7 @@
 title: wsctl CLI 验收标准规范
 summary: 定义 wsctl 的长期验收标准，包含五层验收金字塔、WS-* 规则覆盖矩阵、CLI 黑盒读写闭环用例、全量对拍规范与性能可调试性门槛
 doc_type: spec
-updated: 2026-12-02
+updated: 2026-12-03
 based_on:
   - docs/specs/01-architecture-and-contract.md
 ---
@@ -56,7 +56,7 @@ based_on:
 | 规则域 | 必须覆盖的测试矩阵（正例 + 反例） |
 |---|---|
 | **Frontmatter 与日期（`WS-FM` / `WS-DATE`）** | 合法裸 ISO `2026-12-02`（正例）；缺少 `---` 边界、非法 YAML 缩进、frontmatter 为列表而非映射；带双引号 `"2026-12-02"` 或单引号 `'2026-12-02'`（必报 `WS-DATE-002` 并精确指向该行）；`2026-02-30` 非法日期；`next_review < updated`；`updated < created` |
-| **通用 Schema 与分类（`WS-SCHEMA`）** | `doc_status` 省略默认为 `active`；误用 `status`/`review_by`；各实体必填字段缺失；枚举值拼写错误；仓内出现未纳入分类且不在 `no_frontmatter_globs` 的孤立 `.md`；人员 `blocks` 与 `former_blocks` 重叠；方向/项目引用不存在的人员 ID |
+| **通用 Schema 与分类（`WS-SCHEMA`）** | `doc_status` 省略默认为 `active`；误用 `status`/`review_by`；各实体必填字段缺失；枚举值拼写错误；未声明的多余字段（`WS-SCHEMA-007` 且精确指向键名行号）；`x-ws-enum` 动态枚举注入；JSON Pointer 反查行号与内置 Schema 防漂移契约校验；仓内出现未纳入分类且不在 `no_frontmatter_globs` 的孤立 `.md`；人员 `blocks` 与 `former_blocks` 重叠；方向/项目引用不存在的人员 ID |
 | **链接与路径（`WS-LINK` / `WS-PATH`）** | 合法相对路径与带 `#anchor` 链接（正例）；代码块 ` ```...``` ` 内假链接与 `https://` 外链豁免（正例）；断链；相对路径用 `..` 跳出仓库根；活动页链向 `archive/` 内容页（`archive/README.md` 与 `archive/INDEX.md` 豁免）；活动页正文含绝对路径或波浪线路径；禁用清单页出现 `## 当前文档` |
 | **变更记录与体积期限（`WS-CHANGELOG` / `WS-LIMIT`）** | 倒序且首行日期等于 `updated`（正例）；缺失 `## 变更记录`、表头错误、空数据行、日期正序、首行日期与 `updated` 不一致；活动页超 `line_limit` 行（WARN）；`next_review` / 里程碑 / 客户项目逾期（WARN）；人员超 `people_stale_days` 未更新（WARN）；`references/` 与 `issues/ISS-NNNNN.md` 豁免 150 行上限与变更记录检查 |
 | **ADR 与归档链（`WS-ADR` / `WS-ARCHIVE`）** | 双向 `supersedes`/`superseded_by` 互指（正例）；`id` 与文件名前缀不一致；`scope` 与所在目录不一致；ADR 误填 `next_review`；仅单向指向或指向非 ADR 文件；归档页缺 `> 本页已` 首行墓碑；`superseded` 归档页 `superseded_by` 指向另一个归档页 |
@@ -84,6 +84,8 @@ based_on:
    - 执行 `wsctl export --out <仓外临时目录>` 生成全套视图与 `team/roster.csv`，紧接着执行 `wsctl export --out <仓外临时目录> --check` 断言退出码 `0`（完全幂等）；任意修改其中一页后再跑 `--check` 断言退出码 `1`。
    - 检查导出的 Markdown 视图：非导出生成的仓内文件链接已转为 `file://` URI，相互引用的生成视图保留相对链接。
    - 传仓库内部相对路径或子目录给 `wsctl export --out` 与 `wsctl team --csv`，断言命令立即报错拒绝（退出码 `2`）且未在仓库内创建任何文件。
+5. **内置 Schema 查看与仓外导出闭环（`schema`）**
+   - 执行 `wsctl schema --list`、`wsctl schema <entity>`（含 `.ws.yaml` 动态枚举注入）、`wsctl schema <entity> --raw`（无 `.ws.yaml` 目录回退）与 `wsctl schema --all --out <仓外目录>`，验证输出均为合法 Draft 2020-12 JSON Schema 且不含内部 `x-ws-*` 扩展键；传仓内路径给 `wsctl schema --all --out` 时断言返回退出码 `2`（`WS-EXPORT-001`）。
 
 ### 3.3 L3：真实工作区全量对拍规范（Parity Test）
 
@@ -98,7 +100,7 @@ based_on:
 | 序号 | `tools/ws.py` 命令 | `wsctl` 对应命令 | 对比标准 |
 |---|---|---|---|
 | 1 | `--check --today <D>` | `check --today <D>` | 同为退出码 `0`；0 ERROR；WARN 数量与涉及文件/条目语义逐条一致；统计实体计数完全相等 |
-| 2 | `--check --strict --today <D>` | `check --strict --today <D>` | 同为退出码 `1` |
+| 2 | `--check --strict --today <D>` | `check --strict --today <D>` | 退出码与当前告警状态一致（无告警同为 `0`，有告警同为 `1`；并固定未来日期验证有告警时同为 `1`） |
 | 3 | `--index` / `--index data-agent` / `--index dbaas` | `index` / `index data-agent` / `index dbaas` | 逐行对比（仅允许白名单第 1 条命令提示差异） |
 | 4 | `--status --today <D>` | `status --today <D>` | 逐行对比（仅允许白名单第 1 条差异） |
 | 5 | `--overview --today <D>` | `overview --today <D>` | 逐行对比（仅允许白名单第 1 条差异） |

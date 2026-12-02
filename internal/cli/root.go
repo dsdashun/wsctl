@@ -95,6 +95,7 @@ func newRootCmd(app *appCtx) *cobra.Command {
 		newExportCmd(app),
 		newIssueCmd(app),
 		newInitCmd(app),
+		newSchemaCmd(app),
 	)
 	return cmd
 }

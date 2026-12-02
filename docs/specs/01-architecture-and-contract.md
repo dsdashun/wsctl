@@ -2,7 +2,7 @@
 title: wsctl 架构设计与契约规范
 summary: 定义 wsctl 的定位边界、.ws.yaml 配置契约（Schema v1）、WS-* 校验规则码、Go 四层包架构与 CLI 命令契约
 doc_type: spec
-updated: 2026-12-02
+updated: 2026-12-03
 ---
 
 # wsctl 架构设计与契约规范
@@ -20,7 +20,7 @@ updated: 2026-12-02
 1. **可维护与可调试**：拆分加载、校验、渲染、变更四层职责，消除全局可变状态与无类型 `dict` 魔术字段，提供精确到 `file:line:col` 的错误定位与 `--format json` 机器可读输出。
 2. **一类工作区通用复用**：通过仓库根目录 `.ws.yaml` 开关模块与配置枚举字典，同时支撑“团队多方向规划仓”与“单一项目工作区”，不改代码即可适配异质仓库。
 3. **契约防漂移**：通过 `schema_version` 与 `min_cli_version` 双重门禁，避免独立分发二进制后出现 CLI 与工作区 Schema 版本不匹配。
-4. **单二进制极简交付**：仅依赖 Go 标准库与两个成熟第三方库，零 CGo 静态编译，跨 Linux / macOS / Windows 一致运行。
+4. **单二进制极简交付**：仅依赖 Go 标准库与三个成熟纯 Go 第三方库（`cobra`、`yaml.v3`、`jsonschema/v6`），零 CGo 静态编译，跨 Linux / macOS / Windows 一致运行。
 
 ### 1.2 非目标（明确边界）
 
@@ -294,7 +294,7 @@ enums:
 | `WS-CFG` | `WS-CFG-000` ~ `004` | ERROR | 找不到 `.ws.yaml`、未知 `schema_version`、`min_cli_version` 不满足、模块依赖冲突（如 `projects` 开启但 `portfolio` 关闭）、调用未启用模块命令 |
 | `WS-FM` | `WS-FM-001` ~ `003` | ERROR | 缺少 frontmatter、YAML 语法错误、frontmatter 非映射结构 |
 | `WS-DATE` | `WS-DATE-001` ~ `004` | ERROR | 缺日期字段、日期带引号（非裸 ISO）、日期格式非法、`next_review < updated` 或 `updated < created` |
-| `WS-SCHEMA` | `WS-SCHEMA-001` ~ `006` | ERROR | 必填字段缺失、使用了已废弃字段（`status` / `review_by`）、枚举值非法、未纳入分类体系的孤立 `.md` 文件、人员或方向引用不存在 |
+| `WS-SCHEMA` | `WS-SCHEMA-001` ~ `007` | ERROR | 必填字段缺失、使用了已废弃字段（`status` / `review_by`）、枚举值或格式非法、未纳入分类体系的孤立 `.md` 文件、人员或方向引用不存在、出现 Schema 未声明的多余字段（`additionalProperties: false`） |
 | `WS-REF` | `WS-REF-001` ~ `005` | ERROR / WARN | `references/` 含非 `.md` 文件（E）、目录层级或 `scope` 不匹配（E）、文件名前缀日期与 `source_date` 不一致（E）、体积超 `ref_max_kb`（W） |
 | `WS-LINK` | `WS-LINK-001` ~ `004` | ERROR | Markdown 断链、链接跳出仓库边界、活动页链接指向归档页、关联字段（`related`/`profile`）指向不存在或归档路径 |
 | `WS-CHANGELOG` | `WS-CHANGELOG-001` ~ `004` | ERROR | 缺少 `## 变更记录`、表头不规范或无数据行、日期非倒序、首行日期与 `updated` 不一致 |
@@ -312,7 +312,7 @@ enums:
 
 ### 4.1 依赖与目录结构
 
-工具链要求 Go 1.25+。第三方直接依赖严格限制为 `github.com/spf13/cobra` 与 `gopkg.in/yaml.v3`。
+工具链要求 Go 1.25+。第三方直接依赖严格限制为 `github.com/spf13/cobra`、`gopkg.in/yaml.v3` 与 `github.com/santhosh-tekuri/jsonschema/v6`（详见 [ADR-0001](../adr/0001-embedded-json-schema-validation.md)）。
 
 ```text
 wsctl/
@@ -323,6 +323,7 @@ wsctl/
 │   ├── config/                  # .ws.yaml 向上寻根、解析、模块依赖与版本门禁
 │   ├── diag/                    # Diagnostic 结构体、Collector、text/json 格式化
 │   ├── frontmatter/             # 基于 yaml.Node 的解析、行列号定位、裸日期判定、保序写回
+│   ├── schema/                  # //go:embed 内置 Draft 2020-12 JSON Schema、动态枚举注入与 YAML AST 桥接校验
 │   ├── model/                   # 强类型领域结构体（Workspace, Person, Block, DocPage, Decision, Issue, ...）
 │   ├── loader/                  # 分实体加载与单文件字段校验（只读磁盘，写入 Collector）
 │   ├── validator/               # 跨文件门禁（未分类文件、链接、变更记录、路径、行数、ADR 双向链）
@@ -340,16 +341,22 @@ wsctl/
 ```mermaid
 flowchart LR
     CLI["cli (命令装配)"] --> CFG["config (.ws.yaml)"]
+    CLI --> SCH["schema (内置 JSON Schema)"]
     CLI --> LDR["loader (解析建库)"]
     CLI --> VAL["validator (跨文件校验)"]
     CLI --> RND["renderer (纯函数投影)"]
     CLI --> MUT["mutate (原子写操作)"]
     CLI --> SCF["scaffold (初始化骨架)"]
 
+    SCH --> CFG
+    SCH --> FM["frontmatter (yaml.Node AST)"]
+    SCH --> DIAG["diag (诊断收集)"]
+
     LDR --> CFG
-    LDR --> FM["frontmatter (yaml.Node AST)"]
+    LDR --> FM
+    LDR --> SCH
     LDR --> MOD["model (领域结构体)"]
-    LDR --> DIAG["diag (诊断收集)"]
+    LDR --> DIAG
 
     VAL --> CFG
     VAL --> MOD
@@ -418,6 +425,7 @@ flowchart LR
 | `wsctl issue new` | `issues` | 新建事项并自动分配 `ISS-NNNNN` 编号；支持 `--title`/`--scope`/`--owner`/`--participants`/`--done-when`/`--priority`/`--status`/`--project`/`--waiting-on`/`--due`/`--next-check`/`--related`/`--bg`/`--log` |
 | `wsctl issue log <id> <msg>` | `issues` | 追加进展日志并可选同步更新状态、优先级、范围、人员、截止/跟进日与关联文档 |
 | `wsctl init [--preset team\|project]` | 无 | 在目标目录生成 `.ws.yaml` 模板与最小合法工作区目录骨架 |
+| `wsctl schema [entity]` | 无 | 列出内置实体 Schema、输出结合当前 `.ws.yaml` 动态枚举的 Draft 2020-12 JSON Schema（或 `--format md`、`--raw`）、或通过 `--all --out <仓外目录>` 批量导出 |
 | `wsctl version` | 无 | 输出二进制版本号、Git Commit 与支持的 `schema_version` |
 
 ### 5.3 退出码与模块禁用契约

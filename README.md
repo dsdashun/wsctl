@@ -32,4 +32,5 @@
 | `wsctl export --out <仓外目录> [--check]` | 导出全部静态视图与 CSV 到仓库外目录 |
 | `wsctl issue <list\|by-member\|show\|new\|log>` | 查询、创建与追加本地重点事项（`issues/ISS-NNNNN.md`） |
 | `wsctl init [--preset team\|project]` | 初始化 `.ws.yaml` 与最小工作区目录骨架 |
+| `wsctl schema [entity]` | 查看或导出内置实体 JSON Schema（可结合 `.ws.yaml` 动态枚举） |
 | `wsctl version` | 输出 CLI 版本与支持的 `.ws.yaml` `schema_version` |

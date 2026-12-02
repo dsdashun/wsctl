@@ -1,0 +1,76 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://wsctl.local/schemas/reference.schema.json",
+  "title": "Reference Snapshot Frontmatter",
+  "description": "references/<scope>/YYYY-MM-DD-<slug>.md 顶部 YAML frontmatter 契约。",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "title",
+    "summary",
+    "source_type",
+    "source_date",
+    "source_origin",
+    "captured_on",
+    "scope"
+  ],
+  "x-ws-deprecated": {
+    "status": {
+      "code": "WS-SCHEMA-002",
+      "message": "参考原文不使用 status 字段"
+    },
+    "next_review": {
+      "code": "WS-REF-004",
+      "message": "参考原文为冻结只读快照，不设 next_review"
+    },
+    "review_by": {
+      "code": "WS-REF-004",
+      "message": "参考原文为冻结只读快照，不设 next_review"
+    }
+  },
+  "properties": {
+    "title": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "\\S",
+      "description": "原文快照标题"
+    },
+    "summary": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "\\S",
+      "description": "一句话概括原文核心内容与用途"
+    },
+    "source_type": {
+      "type": "string",
+      "x-ws-enum": "enums.source_types",
+      "description": "来源分类（枚举来自 .ws.yaml enums.source_types）"
+    },
+    "source_date": {
+      "type": "string",
+      "format": "date",
+      "description": "原文产出日期（YAML 裸 ISO 日期 YYYY-MM-DD，须与文件名前缀一致）"
+    },
+    "source_origin": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "\\S",
+      "description": "原文出处、链接或采集来源说明"
+    },
+    "captured_on": {
+      "type": "string",
+      "format": "date",
+      "description": "收录归档日期（YAML 裸 ISO 日期 YYYY-MM-DD）"
+    },
+    "scope": {
+      "type": "string",
+      "x-ws-enum": "valid_scopes",
+      "x-ws-code": "WS-REF-002",
+      "description": "归属作用域（root_scope 或有效方向 ID，须与父目录一致）"
+    },
+    "project": {
+      "type": ["string", "null"],
+      "description": "可选：关联客户项目标识"
+    }
+  }
+}

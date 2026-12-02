@@ -134,13 +134,19 @@ def main() -> int:
                     failures.append(f"[check] warn file mismatch: {a} vs {b}")
             print(f"PASS check (warns={len(w2)}, summary={s2[0]})")
 
-    # 2. check --strict
+    # 2. check --strict (matches ws.py under current date AND verified exit 1 when warnings exist)
+    expected_strict_rc = 1 if len(w1) > 0 else 0
     rc1, _, _ = run_cmd(["python3", ws_py, "--check", "--strict", "--today", args.today], cwd=repo_dir)
     rc2, _, _ = run_cmd([wsctl_bin, "--root", repo_dir, "check", "--strict", "--today", args.today], cwd=repo_dir)
-    if rc1 != 1 or rc2 != 1:
-        failures.append(f"[check --strict] expected exit 1, got ws.py={rc1} wsctl={rc2}")
+    if rc1 != expected_strict_rc or rc2 != expected_strict_rc:
+        failures.append(f"[check --strict] expected exit {expected_strict_rc}, got ws.py={rc1} wsctl={rc2}")
     else:
-        print("PASS check --strict")
+        rc1_f, _, _ = run_cmd(["python3", ws_py, "--check", "--strict", "--today", "2027-01-01"], cwd=repo_dir)
+        rc2_f, _, _ = run_cmd([wsctl_bin, "--root", repo_dir, "check", "--strict", "--today", "2027-01-01"], cwd=repo_dir)
+        if rc1_f != 1 or rc2_f != 1:
+            failures.append(f"[check --strict --today 2027-01-01] expected exit 1, got ws.py={rc1_f} wsctl={rc2_f}")
+        else:
+            print(f"PASS check --strict (today={expected_strict_rc}, future_warn=1)")
 
     # 3-8, 10-12 stdout views
     check_cmd("index", ["--index", "--today", args.today], ["index", "--today", args.today], kind="index")

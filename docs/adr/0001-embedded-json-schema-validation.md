@@ -3,7 +3,7 @@ id: "0001"
 title: 内置 Draft 2020-12 JSON Schema 校验引擎与 wsctl schema 导出
 summary: 将 8 类核心实体的单文件字段结构校验收口至内置 go:embed JSON Schema，配合 .ws.yaml 动态枚举注入与 yaml.Node 桥接，否决外部业务仓覆写内置模型和自定义 Go DSL 两种备选
 doc_type: adr
-decision_status: proposed
+decision_status: accepted
 date: 2026-12-03
 supersedes: []
 superseded_by: ""

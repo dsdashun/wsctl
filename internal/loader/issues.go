@@ -12,6 +12,7 @@ import (
 	"github.com/dsdashun/wsctl/internal/config"
 	"github.com/dsdashun/wsctl/internal/diag"
 	"github.com/dsdashun/wsctl/internal/model"
+	"github.com/dsdashun/wsctl/internal/schema"
 )
 
 var (
@@ -85,14 +86,13 @@ func ParseIssueLogs(body, rel string, bodyStartLine int, col *diag.Collector) []
 	return logs
 }
 
-func loadIssues(cfg *config.Config, today time.Time, people []model.Person, validProjects map[string]bool, col *diag.Collector) []model.Issue {
+func loadIssues(cfg *config.Config, schemas *schema.Set, today time.Time, people []model.Person, validProjects map[string]bool, col *diag.Collector) []model.Issue {
 	folder := filepath.Join(cfg.Root, "issues")
 	info, err := os.Stat(folder)
 	if err != nil || !info.IsDir() {
 		return nil
 	}
 	personIDs := personIDSet(people)
-	validScopes := cfg.ValidScopes()
 	seenIDs := map[string]bool{}
 
 	var paths []string
@@ -125,82 +125,45 @@ func loadIssues(cfg *config.Config, today time.Time, people []model.Person, vali
 		if !ok {
 			continue
 		}
-		if doc.Has("status") {
-			ln, cn := doc.FieldPos("status")
-			col.Error("WS-SCHEMA-002", rel, ln, cn, "重点事项请使用 issue_status 替代 status")
-		}
-		if doc.Has("next_review") || doc.Has("review_by") {
-			key := "next_review"
-			if !doc.Has(key) {
-				key = "review_by"
-			}
-			ln, cn := doc.FieldPos(key)
-			col.Error("WS-SCHEMA-002", rel, ln, cn, "重点事项不使用 next_review，请使用 next_check")
-		}
+		schemas.Validate("issue", doc, rel, col)
 
 		expectedID := strings.TrimSuffix(filepath.Base(abs), filepath.Ext(abs))
-		idNode, hasID := doc.Node("id")
 		iid, _ := doc.String("id")
-		if !hasID || idNode.Tag != "!!str" || iid != expectedID || !issueIDRe.MatchString(iid) {
+		if issueIDRe.MatchString(iid) && iid != expectedID {
 			ln, cn := doc.FieldPos("id")
 			col.Errorf("WS-ISSUE-001", rel, ln, cn, "id 应为 %q，实际为 %q", expectedID, iid)
-		} else if seenIDs[iid] {
+		} else if issueIDRe.MatchString(iid) && seenIDs[iid] {
 			ln, cn := doc.FieldPos("id")
 			col.Errorf("WS-ISSUE-001", rel, ln, cn, "id 重复：%s", iid)
-		} else {
+		} else if iid != "" {
 			seenIDs[iid] = true
 		}
 
-		title := checkRequiredString(doc, "title", rel, col)
-		doneWhen := checkRequiredString(doc, "done_when", rel, col)
-
+		title, _ := doc.String("title")
+		doneWhen, _ := doc.String("done_when")
 		istatus, _ := doc.String("issue_status")
-		if _, ok := model.IssueStatusLabels[istatus]; !ok {
-			ln, cn := doc.FieldPos("issue_status")
-			col.Errorf("WS-SCHEMA-003", rel, ln, cn, "issue_status 不在枚举内：%q", istatus)
-		}
 		prio, _ := doc.String("priority")
-		if _, ok := model.IssuePriorityRank[prio]; !ok {
-			ln, cn := doc.FieldPos("priority")
-			col.Errorf("WS-SCHEMA-003", rel, ln, cn, "priority 不在枚举内：%q", prio)
-		}
 		scope, _ := doc.String("scope")
-		if !validScopes[scope] {
-			ln, cn := doc.FieldPos("scope")
-			col.Errorf("WS-SCHEMA-006", rel, ln, cn, "scope 不在有效范围（%s 或方向 ID）：%q", cfg.Workspace.RootScope, scope)
-		}
 
 		owner, _ := doc.String("owner")
-		if cfg.Modules.Team {
-			if !personIDs[owner] {
-				ln, cn := doc.FieldPos("owner")
-				col.Errorf("WS-SCHEMA-006", rel, ln, cn, "owner 不在人员清单中：%q", owner)
-			}
-		} else if strings.TrimSpace(owner) == "" {
+		if cfg.Modules.Team && strings.TrimSpace(owner) != "" && !personIDs[owner] {
 			ln, cn := doc.FieldPos("owner")
-			col.Error("WS-SCHEMA-001", rel, ln, cn, "缺少字段 owner")
+			col.Errorf("WS-SCHEMA-006", rel, ln, cn, "owner 不在人员清单中：%q", owner)
 		}
 
 		partsList, partsExists, partsIsList := doc.StringSlice("participants")
-		if partsExists {
-			if !partsIsList {
+		if partsExists && partsIsList {
+			seenPart := map[string]bool{}
+			for _, pid := range partsList {
 				ln, cn := doc.FieldPos("participants")
-				col.Error("WS-SCHEMA-003", rel, ln, cn, "participants 必须是人员 ID 列表")
-			} else {
-				seenPart := map[string]bool{}
-				for _, pid := range partsList {
-					ln, cn := doc.FieldPos("participants")
-					if cfg.Modules.Team && !personIDs[pid] {
-						col.Errorf("WS-SCHEMA-006", rel, ln, cn, "participants 包含不存在的人员 ID：%q", pid)
-					} else if !cfg.Modules.Team && strings.TrimSpace(pid) == "" {
-						col.Error("WS-SCHEMA-001", rel, ln, cn, "participants 不能包含空字符串")
-					} else if pid == owner {
-						col.Errorf("WS-SCHEMA-006", rel, ln, cn, "participants 不应重复包含主责 owner (%s)", owner)
-					} else if seenPart[pid] {
-						col.Errorf("WS-SCHEMA-006", rel, ln, cn, "participants 有重复人员：%s", pid)
-					} else {
-						seenPart[pid] = true
-					}
+				if cfg.Modules.Team && strings.TrimSpace(pid) != "" && !personIDs[pid] {
+					col.Errorf("WS-SCHEMA-006", rel, ln, cn, "participants 包含不存在的人员 ID：%q", pid)
+				} else if pid == owner && owner != "" {
+					col.Errorf("WS-SCHEMA-006", rel, ln, cn, "participants 不应重复包含主责 owner (%s)", owner)
+				} else if seenPart[pid] {
+					col.Errorf("WS-SCHEMA-006", rel, ln, cn, "participants 有重复人员：%s", pid)
+				} else {
+					seenPart[pid] = true
 				}
 			}
 		}
@@ -211,33 +174,23 @@ func loadIssues(cfg *config.Config, today time.Time, people []model.Person, vali
 			col.Errorf("WS-SCHEMA-006", rel, ln, cn, "project 引用不存在的客户项目：%q", project)
 		}
 
-		created, _, createdOK := checkDocDate(doc, "created", rel, false, true, col)
-		updated, _, updatedOK := checkDocDate(doc, "updated", rel, false, true, col)
+		created, _, createdOK := parseDocDateValue(doc, "created", false)
+		updated, _, updatedOK := parseDocDateValue(doc, "updated", false)
 		if createdOK && updatedOK && updated.Before(created) {
 			ln, cn := doc.FieldPos("updated")
 			col.Error("WS-DATE-004", rel, ln, cn, "updated 早于 created")
 		}
 
 		var duePtr *time.Time
-		if !doc.Has("due") {
-			col.Error("WS-SCHEMA-001", rel, 1, 1, "缺少字段 due（无固定截止日写 null）")
-		} else {
-			d, isNull, dOK := checkDocDate(doc, "due", rel, true, true, col)
-			if dOK && !isNull {
-				dc := d
-				duePtr = &dc
-			}
+		if d, isNull, dOK := parseDocDateValue(doc, "due", true); dOK && !isNull {
+			dc := d
+			duePtr = &dc
 		}
 
 		var ncPtr *time.Time
-		if !doc.Has("next_check") {
-			col.Error("WS-SCHEMA-001", rel, 1, 1, "缺少字段 next_check（已收口可写 null）")
-		} else {
-			nc, isNull, ncOK := checkDocDate(doc, "next_check", rel, true, true, col)
-			if ncOK && !isNull {
-				ncc := nc
-				ncPtr = &ncc
-			}
+		if nc, isNull, ncOK := parseDocDateValue(doc, "next_check", true); ncOK && !isNull {
+			ncc := nc
+			ncPtr = &ncc
 		}
 
 		_, validSt := model.IssueStatusLabels[istatus]
@@ -248,29 +201,23 @@ func loadIssues(cfg *config.Config, today time.Time, people []model.Person, vali
 		}
 
 		relList, relExists, relIsList := doc.StringSlice("related")
-		if relExists {
-			if !relIsList {
+		if relExists && relIsList {
+			for _, refPath := range relList {
 				ln, cn := doc.FieldPos("related")
-				col.Error("WS-SCHEMA-003", rel, ln, cn, "related 必须是相对路径列表")
-			} else {
-				for _, refPath := range relList {
-					ln, cn := doc.FieldPos("related")
-					if strings.TrimSpace(refPath) == "" {
-						col.Errorf("WS-LINK-004", rel, ln, cn, "related 包含无效路径：%q", refPath)
-						continue
-					}
-					resolved := filepath.Clean(filepath.Join(cfg.Root, filepath.FromSlash(refPath)))
-					relToRoot, err := filepath.Rel(cfg.Root, resolved)
-					if err != nil || relToRoot == ".." || strings.HasPrefix(relToRoot, ".."+string(filepath.Separator)) || filepath.IsAbs(relToRoot) {
-						col.Errorf("WS-LINK-004", rel, ln, cn, "related 跳出仓库边界：%s", refPath)
-						continue
-					}
-					rSlash := filepath.ToSlash(relToRoot)
-					if _, err := os.Stat(resolved); err != nil {
-						col.Errorf("WS-LINK-004", rel, ln, cn, "related 指向的文件不存在：%s", refPath)
-					} else if strings.HasPrefix(rSlash, "archive/") {
-						col.Errorf("WS-LINK-004", rel, ln, cn, "related 不得指向归档页：%s", refPath)
-					}
+				if strings.TrimSpace(refPath) == "" {
+					continue
+				}
+				resolved := filepath.Clean(filepath.Join(cfg.Root, filepath.FromSlash(refPath)))
+				relToRoot, err := filepath.Rel(cfg.Root, resolved)
+				if err != nil || relToRoot == ".." || strings.HasPrefix(relToRoot, ".."+string(filepath.Separator)) || filepath.IsAbs(relToRoot) {
+					col.Errorf("WS-LINK-004", rel, ln, cn, "related 跳出仓库边界：%s", refPath)
+					continue
+				}
+				rSlash := filepath.ToSlash(relToRoot)
+				if _, err := os.Stat(resolved); err != nil {
+					col.Errorf("WS-LINK-004", rel, ln, cn, "related 指向的文件不存在：%s", refPath)
+				} else if strings.HasPrefix(rSlash, "archive/") {
+					col.Errorf("WS-LINK-004", rel, ln, cn, "related 不得指向归档页：%s", refPath)
 				}
 			}
 		}

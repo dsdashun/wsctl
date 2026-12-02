@@ -127,6 +127,22 @@ func TestL2BlackBoxWriteLoops(t *testing.T) {
 		scopeArg = "data-foundation"
 	}
 
+	expectedNewID := "ISS-00001"
+	if useReal {
+		entries, err := os.ReadDir(filepath.Join(repoCopy, "issues"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		maxNum := 0
+		for _, ent := range entries {
+			var num int
+			if n, err := fmt.Sscanf(ent.Name(), "ISS-%d.md", &num); err == nil && n == 1 && num > maxNum {
+				maxNum = num
+			}
+		}
+		expectedNewID = fmt.Sprintf("ISS-%05d", maxNum+1)
+	}
+
 	// 1. issue new -> check -> readback
 	newArgs := []string{
 		"--root", repoCopy, "--today", "2026-12-02",
@@ -143,10 +159,6 @@ func TestL2BlackBoxWriteLoops(t *testing.T) {
 	code, out, stderr := runCLI(t, repoCopy, newArgs...)
 	if code != 0 {
 		t.Fatalf("issue new failed (%d): %s", code, stderr)
-	}
-	expectedNewID := "ISS-00001"
-	if useReal {
-		expectedNewID = "ISS-00013"
 	}
 	if !strings.Contains(out, expectedNewID) {
 		t.Fatalf("expected %s in output: %s", expectedNewID, out)

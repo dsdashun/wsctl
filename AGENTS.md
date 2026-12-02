@@ -30,9 +30,9 @@
    - Go 包边界、数据流方向或第三方运行时依赖
    - L1 至 L5 验收矩阵、差异白名单或质量门槛
    - **ADR 同步留痕**：凡对 [docs/specs/01-architecture-and-contract.md](docs/specs/01-architecture-and-contract.md) 做出架构级或契约级变更（包边界、核心引擎、第三方依赖、`.ws.yaml` 破坏性变更、校验严格度或安全边界调整），必须在同一次提交中在 `docs/adr/` 新增或更新对应 ADR 并在 [docs/adr/README.md](docs/adr/README.md) 登记索引，确保演进脉络可追溯。
-2. **四层单向依赖**：严格维持 `config -> loader -> validator -> renderer / mutate` 单向数据流。禁止反向依赖，禁止引入包级可变全局状态（严禁全局 `errors`/`warnings` 切片）。
+2. **四层单向依赖**：严格维持 `config -> schema -> loader -> validator -> renderer / mutate` 单向数据流。禁止反向依赖，禁止引入包级可变全局状态（严禁全局 `errors`/`warnings` 切片）。
 3. **YAML AST 保真度**：Frontmatter 解析与写回统一通过 `internal/frontmatter` 基于 `yaml.Node` 实现，必须保留精确 `Line`/`Column` 定位，严格区分裸 ISO 日期与带引号字符串，写回时保持键序、裸日期与无 alias。
-4. **最小外部依赖**：第三方运行时依赖收敛为 `github.com/spf13/cobra` 与 `gopkg.in/yaml.v3`，其余优先使用 Go 标准库。
+4. **最小外部依赖**：第三方运行时依赖收敛为 `github.com/spf13/cobra`、`gopkg.in/yaml.v3` 与 `github.com/santhosh-tekuri/jsonschema/v6`，其余优先使用 Go 标准库。
 5. **原子写与安全边界**：写操作（`issue new` / `issue log` / `export` / `init`）必须先校验目标路径合法性（如导出目录严禁落在仓库内），写盘前在内存中完成 Schema 校验，通过临时文件写入后原子替换。
 6. **通用性与禁止硬编码**：禁止将特定团队名称、特定方向列表（如固定业务线 ID）或特定客户项目名称写死在 Go 代码中；所有业务特征枚举与开关必须从 `.ws.yaml` 读取。
 

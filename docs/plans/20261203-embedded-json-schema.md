@@ -2,7 +2,7 @@
 title: wsctl 内置 JSON Schema 校验引擎与导出改造计划
 summary: 将 8 类核心实体的单文件字段结构收口至内置 Draft 2020-12 JSON Schema（go:embed），运行时注入 .ws.yaml 动态枚举并保留 yaml.Node 行列号与裸日期校验，同时新增 wsctl schema 导出子命令
 doc_type: plan
-plan_status: proposed
+plan_status: active
 created: 2026-12-03
 updated: 2026-12-03
 based_on:
