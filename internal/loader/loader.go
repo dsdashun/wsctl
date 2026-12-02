@@ -13,7 +13,6 @@ import (
 	"github.com/dsdashun/wsctl/internal/frontmatter"
 	"github.com/dsdashun/wsctl/internal/model"
 	"github.com/dsdashun/wsctl/internal/schema"
-	"gopkg.in/yaml.v3"
 )
 
 var (
@@ -31,20 +30,20 @@ func LoadWorkspace(cfg *config.Config, today time.Time, col *diag.Collector) (*m
 	schemas := schema.NewSet(cfg)
 
 	if cfg.Modules.Team {
-		ws.People = loadPeople(cfg, today, col)
+		ws.People = loadPeople(cfg, schemas, today, col)
 	}
 	if cfg.Modules.Portfolio {
-		ws.Blocks = loadBlocks(cfg, today, ws.People, col)
+		ws.Blocks = loadBlocks(cfg, schemas, today, ws.People, col)
 	}
-	ws.GovPages = loadGovernancePages(cfg, today, col)
+	ws.GovPages = loadGovernancePages(cfg, schemas, today, col)
 	if cfg.Modules.Portfolio {
-		ws.DocPages = loadDocPages(cfg, today, ws.Blocks, ws.People, col)
+		ws.DocPages = loadDocPages(cfg, schemas, today, ws.Blocks, ws.People, col)
 	}
 	if cfg.Modules.Decisions {
-		ws.Decisions = loadDecisions(cfg, col)
+		ws.Decisions = loadDecisions(cfg, schemas, col)
 	}
 	if cfg.Modules.Archive {
-		ws.Archive = loadArchive(cfg, col)
+		ws.Archive = loadArchive(cfg, schemas, col)
 	}
 	if cfg.Modules.References {
 		ws.References = loadReferences(cfg, schemas, col)
@@ -134,37 +133,6 @@ func readFM(absPath, rel string, col *diag.Collector) (*frontmatter.Document, bo
 	return doc, true
 }
 
-func checkDateNode(node *yaml.Node, rel string, lineFallback, colFallback int, field string, allowNull, required bool, col *diag.Collector) (time.Time, bool, bool) {
-	if node == nil {
-		if allowNull && !required {
-			return time.Time{}, true, true
-		}
-		col.Errorf("WS-DATE-001", rel, lineFallback, colFallback, "%s 缺少日期", field)
-		return time.Time{}, false, false
-	}
-	line, column := node.Line, node.Column
-	if line <= 0 {
-		line = lineFallback
-	}
-	if column <= 0 {
-		column = colFallback
-	}
-	dt, isNull, kind := frontmatter.ParseBareDate(node, allowNull)
-	switch kind {
-	case frontmatter.DateOK:
-		return dt, isNull, true
-	case frontmatter.DateQuoted:
-		col.Errorf("WS-DATE-002", rel, line, column, "%s 日期不应加引号，须使用裸 ISO 格式 YYYY-MM-DD（当前为 %q）", field, node.Value)
-		return time.Time{}, false, false
-	case frontmatter.DateMissing:
-		col.Errorf("WS-DATE-001", rel, line, column, "%s 缺少日期", field)
-		return time.Time{}, false, false
-	default:
-		col.Errorf("WS-DATE-003", rel, line, column, "%s 日期格式应为 YYYY-MM-DD，实际为 %q", field, node.Value)
-		return time.Time{}, false, false
-	}
-}
-
 func parseDocDateValue(doc *frontmatter.Document, key string, allowNull bool) (time.Time, bool, bool) {
 	node, exists := doc.Node(key)
 	if !exists {
@@ -178,35 +146,6 @@ func parseDocDateValue(doc *frontmatter.Document, key string, allowNull bool) (t
 		return time.Time{}, false, false
 	}
 	return dt, isNull, true
-}
-
-func checkDocDate(doc *frontmatter.Document, key, rel string, allowNull, required bool, col *diag.Collector) (time.Time, bool, bool) {
-	node, exists := doc.Node(key)
-	if !exists {
-		if allowNull && !required {
-			return time.Time{}, true, true
-		}
-		col.Errorf("WS-DATE-001", rel, 1, 1, "%s 缺少日期", key)
-		return time.Time{}, false, false
-	}
-	return checkDateNode(node, rel, 1, 1, key, allowNull, required, col)
-}
-
-func checkActiveDocStatus(doc *frontmatter.Document, rel string, col *diag.Collector) string {
-	if doc.Has("status") {
-		ln, cn := doc.FieldPos("status")
-		col.Error("WS-SCHEMA-002", rel, ln, cn, "普通文档请使用 doc_status 替代 status")
-	}
-	if !doc.Has("doc_status") {
-		return "active"
-	}
-	ds, ok := doc.String("doc_status")
-	if !ok || (ds != "active" && ds != "draft") {
-		ln, cn := doc.FieldPos("doc_status")
-		col.Errorf("WS-SCHEMA-003", rel, ln, cn, "活动文档 doc_status 须为 active 或 draft，实际为 %q", ds)
-		return "active"
-	}
-	return ds
 }
 
 func IsADRFile(cfg *config.Config, rel string) bool {
@@ -263,14 +202,4 @@ func collectValidProjects(cfg *config.Config) map[string]bool {
 		}
 	}
 	return out
-}
-
-func checkRequiredString(doc *frontmatter.Document, key, rel string, col *diag.Collector) string {
-	val, ok := doc.String(key)
-	if !ok || strings.TrimSpace(val) == "" {
-		ln, cn := doc.FieldPos(key)
-		col.Errorf("WS-SCHEMA-001", rel, ln, cn, "缺少字段 %s", key)
-		return ""
-	}
-	return val
 }

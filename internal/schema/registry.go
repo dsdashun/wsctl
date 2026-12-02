@@ -26,6 +26,36 @@ type EntityMeta struct {
 
 var registeredEntities = []EntityMeta{
 	{
+		ID:          "doc",
+		FileName:    "doc.schema.json",
+		PathPattern: "governance / portfolio/<block>/{overview,product/*,design/*}.md",
+		Summary:     "治理文档与方向普通子文档（含复核周期与变更摘要）",
+	},
+	{
+		ID:          "project",
+		FileName:    "project.schema.json",
+		PathPattern: "portfolio/<block>/projects/<proj>/README.md",
+		Summary:     "客户项目主页（含项目类型、阶段、负责人与可空截止日）",
+	},
+	{
+		ID:          "block-status",
+		FileName:    "block-status.schema.json",
+		PathPattern: "portfolio/<block>/status.md",
+		Summary:     "方向现状页（含生命周期、健康度与嵌套里程碑列表）",
+	},
+	{
+		ID:          "decision",
+		FileName:    "decision.schema.json",
+		PathPattern: "decisions/NNNN-*.md 或 portfolio/<block>/design/adr/NNNN-*.md",
+		Summary:     "根级决策与方向级 ADR（含 4 位编号与双向取代链字段）",
+	},
+	{
+		ID:          "archive",
+		FileName:    "archive.schema.json",
+		PathPattern: "archive/**/*.md",
+		Summary:     "归档页（限 superseded/archived，superseded 时必填 superseded_by）",
+	},
+	{
 		ID:          "reference",
 		FileName:    "reference.schema.json",
 		PathPattern: "references/<scope>/YYYY-MM-DD-*.md",
@@ -36,6 +66,12 @@ var registeredEntities = []EntityMeta{
 		FileName:    "issue.schema.json",
 		PathPattern: "issues/ISS-NNNNN.md",
 		Summary:     "本地重点事项（含内置状态机、优先级与可空截止/跟进日）",
+	},
+	{
+		ID:          "person",
+		FileName:    "person.schema.json",
+		PathPattern: "team/people/<id>.yaml",
+		Summary:     "团队成员条目 YAML（含角色、能力标签、职责与方向归属）",
 	},
 }
 
@@ -387,6 +423,10 @@ func extractSchemaMetadata(
 				requiredCodes[strings.Join(p, "/")] = rc
 			}
 		}
+		extractSchemaMetadata(thenObj, pathPattern, parentRequired, dateFields, fieldCodes, requiredCodes)
+	}
+	if elseObj, ok := obj["else"].(map[string]any); ok {
+		extractSchemaMetadata(elseObj, pathPattern, parentRequired, dateFields, fieldCodes, requiredCodes)
 	}
 
 	if fmtStr, _ := obj["format"].(string); fmtStr == "date" && len(pathPattern) > 0 {

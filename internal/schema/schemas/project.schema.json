@@ -1,0 +1,107 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://wsctl.local/schemas/project.schema.json",
+  "title": "Project README Frontmatter",
+  "description": "portfolio/<block>/projects/<proj>/README.md 客户项目主页顶部 YAML frontmatter 契约。",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "title",
+    "updated",
+    "next_review",
+    "change_note",
+    "project",
+    "direction",
+    "type",
+    "project_status",
+    "owners",
+    "due",
+    "due_note"
+  ],
+  "x-ws-deprecated": {
+    "status": {
+      "code": "WS-SCHEMA-002",
+      "message": "普通文档请使用 doc_status 替代 status"
+    },
+    "review_by": {
+      "code": "WS-SCHEMA-002",
+      "message": "请使用 next_review 替代已更名的 review_by"
+    }
+  },
+  "properties": {
+    "title": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "\\S",
+      "description": "客户项目页面标题"
+    },
+    "summary": {
+      "type": ["string", "null"],
+      "description": "可选：一句话说明本页用途"
+    },
+    "doc_status": {
+      "type": "string",
+      "enum": ["active", "draft"],
+      "description": "可选：活动文档状态（省略时默认为 active）"
+    },
+    "updated": {
+      "type": "string",
+      "format": "date",
+      "description": "最近更新日期（YAML 裸 ISO 日期 YYYY-MM-DD）"
+    },
+    "next_review": {
+      "type": "string",
+      "format": "date",
+      "description": "下次复核日期（YAML 裸 ISO 日期 YYYY-MM-DD，不得早于 updated）"
+    },
+    "change_note": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "\\S",
+      "description": "最近一次变更摘要"
+    },
+    "project": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "\\S",
+      "description": "客户项目显示名"
+    },
+    "direction": {
+      "type": "string",
+      "x-ws-enum": "portfolio.blocks",
+      "x-ws-code": "WS-SCHEMA-006",
+      "description": "所属投入方向 ID（须与所在 portfolio/<block>/ 目录一致）"
+    },
+    "type": {
+      "type": "string",
+      "x-ws-enum": "enums.project_types",
+      "description": "项目类型（枚举来自 .ws.yaml enums.project_types）"
+    },
+    "project_status": {
+      "type": "string",
+      "x-ws-enum": "enums.project_status",
+      "description": "项目阶段（枚举来自 .ws.yaml enums.project_status）"
+    },
+    "owners": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "pattern": "\\S"
+      },
+      "description": "项目负责人 ID 列表（非空；启用 team 模块时须存在于人员清单）"
+    },
+    "due": {
+      "type": ["string", "null"],
+      "format": "date",
+      "description": "客户节点截止日（YAML 裸 ISO 日期 YYYY-MM-DD 或 null）"
+    },
+    "due_note": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "\\S",
+      "description": "截止日说明"
+    }
+  }
+}

@@ -1,0 +1,60 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://wsctl.local/schemas/doc.schema.json",
+  "title": "Document Frontmatter",
+  "description": "治理文档与方向普通子文档（overview、product/*、design/* 等）顶部 YAML frontmatter 契约。",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "title",
+    "summary",
+    "updated",
+    "next_review",
+    "change_note"
+  ],
+  "x-ws-deprecated": {
+    "status": {
+      "code": "WS-SCHEMA-002",
+      "message": "普通文档请使用 doc_status 替代 status"
+    },
+    "review_by": {
+      "code": "WS-SCHEMA-002",
+      "message": "请使用 next_review 替代已更名的 review_by"
+    }
+  },
+  "properties": {
+    "title": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "\\S",
+      "description": "文档标题"
+    },
+    "summary": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "\\S",
+      "description": "一句话说明本页用途，供 wsctl index 展示"
+    },
+    "doc_status": {
+      "type": "string",
+      "enum": ["active", "draft"],
+      "description": "可选：活动文档状态（省略时默认为 active）"
+    },
+    "updated": {
+      "type": "string",
+      "format": "date",
+      "description": "最近更新日期（YAML 裸 ISO 日期 YYYY-MM-DD，须与变更记录首行一致）"
+    },
+    "next_review": {
+      "type": "string",
+      "format": "date",
+      "description": "下次复核日期（YAML 裸 ISO 日期 YYYY-MM-DD，不得早于 updated）"
+    },
+    "change_note": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "\\S",
+      "description": "最近一次变更摘要"
+    }
+  }
+}

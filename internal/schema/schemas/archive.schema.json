@@ -1,0 +1,69 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://wsctl.local/schemas/archive.schema.json",
+  "title": "Archive Page Frontmatter",
+  "description": "archive/**/*.md 归档页顶部 YAML frontmatter 契约。",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "title",
+    "doc_status",
+    "archived_on",
+    "reason"
+  ],
+  "x-ws-deprecated": {
+    "status": {
+      "code": "WS-SCHEMA-002",
+      "message": "归档页请使用 doc_status 替代 status"
+    }
+  },
+  "properties": {
+    "title": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "\\S",
+      "description": "归档页面原标题"
+    },
+    "doc_status": {
+      "type": "string",
+      "enum": ["superseded", "archived"],
+      "x-ws-code": "WS-ARCHIVE-001",
+      "description": "归档状态（限 superseded 或 archived）"
+    },
+    "archived_on": {
+      "type": "string",
+      "format": "date",
+      "description": "归档日期（YAML 裸 ISO 日期 YYYY-MM-DD）"
+    },
+    "reason": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "\\S",
+      "description": "归档或被取代原因"
+    },
+    "superseded_by": {
+      "type": ["string", "null"],
+      "description": "取代本页的活动页相对路径（doc_status 为 superseded 时必填）"
+    }
+  },
+  "if": {
+    "properties": {
+      "doc_status": {
+        "const": "superseded"
+      }
+    },
+    "required": ["doc_status"]
+  },
+  "then": {
+    "x-ws-required-code": "WS-ARCHIVE-002",
+    "required": ["superseded_by"],
+    "properties": {
+      "superseded_by": {
+        "type": "string",
+        "minLength": 1,
+        "pattern": "\\S",
+        "x-ws-code": "WS-ARCHIVE-002"
+      }
+    }
+  }
+}

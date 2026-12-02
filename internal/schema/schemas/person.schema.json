@@ -1,0 +1,98 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://wsctl.local/schemas/person.schema.json",
+  "title": "Team Person YAML",
+  "description": "team/people/<id>.yaml 团队成员条目 YAML 契约。",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "id",
+    "name",
+    "role",
+    "status",
+    "updated"
+  ],
+  "properties": {
+    "id": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "\\S",
+      "description": "人员唯一英文 ID（须与文件名一致）"
+    },
+    "name": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "\\S",
+      "description": "人员姓名（全仓唯一）"
+    },
+    "role": {
+      "type": "string",
+      "x-ws-enum": "enums.roles",
+      "description": "主角色（枚举与排序权重来自 .ws.yaml enums.roles）"
+    },
+    "also": {
+      "type": ["array", "null"],
+      "items": {
+        "type": "string",
+        "x-ws-enum": "enums.also_roles"
+      },
+      "description": "可选：兼任角色 ID 列表（枚举来自 .ws.yaml enums.also_roles）"
+    },
+    "scope": {
+      "type": ["string", "null"],
+      "description": "可选：跨方向全局作用域（如 team）"
+    },
+    "blocks": {
+      "type": ["array", "null"],
+      "items": {
+        "type": "string",
+        "x-ws-enum": "portfolio.blocks_if_enabled",
+        "x-ws-code": "WS-SCHEMA-006"
+      },
+      "description": "可选：当前投入方向 ID 列表（不能与 former_blocks 重叠）"
+    },
+    "former_blocks": {
+      "type": ["array", "null"],
+      "items": {
+        "type": "string",
+        "x-ws-enum": "portfolio.blocks_if_enabled",
+        "x-ws-code": "WS-SCHEMA-006"
+      },
+      "description": "可选：历史投入方向 ID 列表"
+    },
+    "tags": {
+      "type": ["array", "null"],
+      "items": {
+        "type": "string",
+        "x-ws-enum": "enums.tags"
+      },
+      "description": "可选：能力标签列表（枚举来自 .ws.yaml enums.tags）"
+    },
+    "duties": {
+      "type": ["array", "null"],
+      "items": {
+        "type": "string",
+        "x-ws-enum": "enums.duties"
+      },
+      "description": "可选：团队接口职责列表（枚举来自 .ws.yaml enums.duties）"
+    },
+    "status": {
+      "type": "string",
+      "enum": ["active", "transitioning", "inactive"],
+      "description": "在岗状态（内置状态机）"
+    },
+    "updated": {
+      "type": "string",
+      "format": "date",
+      "description": "最近更新日期（YAML 裸 ISO 日期 YYYY-MM-DD）"
+    },
+    "note": {
+      "type": ["string", "null"],
+      "description": "可选：备注信息"
+    },
+    "profile": {
+      "type": ["string", "null"],
+      "description": "可选：个人档案相对路径（相对于 team/ 目录）"
+    }
+  }
+}

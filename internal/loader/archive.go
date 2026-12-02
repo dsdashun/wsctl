@@ -10,9 +10,10 @@ import (
 	"github.com/dsdashun/wsctl/internal/config"
 	"github.com/dsdashun/wsctl/internal/diag"
 	"github.com/dsdashun/wsctl/internal/model"
+	"github.com/dsdashun/wsctl/internal/schema"
 )
 
-func loadArchive(cfg *config.Config, col *diag.Collector) []model.ArchivePage {
+func loadArchive(cfg *config.Config, schemas *schema.Set, col *diag.Collector) []model.ArchivePage {
 	folder := filepath.Join(cfg.Root, "archive")
 	info, err := os.Stat(folder)
 	if err != nil || !info.IsDir() {
@@ -47,38 +48,22 @@ func loadArchive(cfg *config.Config, col *diag.Collector) []model.ArchivePage {
 		if !ok {
 			continue
 		}
-		if doc.Has("status") {
-			ln, cn := doc.FieldPos("status")
-			col.Error("WS-SCHEMA-002", rel, ln, cn, "归档页请使用 doc_status 替代 status")
-		}
+		schemas.Validate("archive", doc, rel, col)
+
 		ds, _ := doc.String("doc_status")
-		if _, ok := model.ArchiveStatusLabels[ds]; !ok {
-			ln, cn := doc.FieldPos("doc_status")
-			col.Errorf("WS-ARCHIVE-001", rel, ln, cn, "归档页 doc_status 应为 superseded 或 archived，实际为 %q", ds)
-		}
-		title := checkRequiredString(doc, "title", rel, col)
-		reason := checkRequiredString(doc, "reason", rel, col)
-		archivedOn, _, archivedOK := checkDocDate(doc, "archived_on", rel, false, true, col)
+		title, _ := doc.String("title")
+		reason, _ := doc.String("reason")
+		archivedOn, _, archivedOK := parseDocDateValue(doc, "archived_on", false)
 
 		target, _ := doc.String("superseded_by")
-		if ds == "superseded" {
-			if target == "" {
-				col.Error("WS-ARCHIVE-002", rel, 1, 1, "doc_status 为 superseded 时必须写 superseded_by")
-			} else {
-				resolved := filepath.Clean(filepath.Join(filepath.Dir(abs), filepath.FromSlash(target)))
-				if _, err := os.Stat(resolved); err != nil {
-					ln, cn := doc.FieldPos("superseded_by")
-					col.Errorf("WS-ARCHIVE-002", rel, ln, cn, "superseded_by 指向的文件不存在：%s", target)
-				} else if strings.HasPrefix(relPath(cfg.Root, resolved), "archive/") {
-					ln, cn := doc.FieldPos("superseded_by")
-					col.Errorf("WS-ARCHIVE-002", rel, ln, cn, "superseded_by 必须指向活动页，不能指向归档页：%s", target)
-				}
-			}
-		} else if target != "" {
+		if target != "" {
 			resolved := filepath.Clean(filepath.Join(filepath.Dir(abs), filepath.FromSlash(target)))
 			if _, err := os.Stat(resolved); err != nil {
 				ln, cn := doc.FieldPos("superseded_by")
 				col.Errorf("WS-ARCHIVE-002", rel, ln, cn, "superseded_by 指向的文件不存在：%s", target)
+			} else if ds == "superseded" && strings.HasPrefix(relPath(cfg.Root, resolved), "archive/") {
+				ln, cn := doc.FieldPos("superseded_by")
+				col.Errorf("WS-ARCHIVE-002", rel, ln, cn, "superseded_by 必须指向活动页，不能指向归档页：%s", target)
 			}
 		}
 

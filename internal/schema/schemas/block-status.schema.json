@@ -1,0 +1,118 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://wsctl.local/schemas/block-status.schema.json",
+  "title": "Portfolio Block Status Frontmatter",
+  "description": "portfolio/<block>/status.md 方向现状页顶部 YAML frontmatter 契约。",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "block",
+    "name",
+    "owner",
+    "lifecycle",
+    "stage",
+    "health",
+    "focus",
+    "updated",
+    "next_review",
+    "change_note",
+    "milestones"
+  ],
+  "x-ws-deprecated": {
+    "review_by": {
+      "code": "WS-SCHEMA-002",
+      "message": "请使用 next_review 替代已更名的 review_by"
+    }
+  },
+  "properties": {
+    "block": {
+      "type": "string",
+      "x-ws-enum": "portfolio.blocks",
+      "x-ws-code": "WS-SCHEMA-006",
+      "description": "投入方向 ID（须在 .ws.yaml portfolio.blocks 内且与目录一致）"
+    },
+    "name": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "\\S",
+      "description": "方向中文显示名称"
+    },
+    "owner": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "\\S",
+      "description": "方向负责人（启用 team 模块时须为有效人员 ID）"
+    },
+    "lifecycle": {
+      "type": "string",
+      "enum": ["active", "paused", "retired", "draft"],
+      "description": "方向生命周期状态（内置状态机）"
+    },
+    "stage": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "\\S",
+      "description": "当前所处阶段描述"
+    },
+    "health": {
+      "type": "string",
+      "x-ws-enum": "enums.health",
+      "description": "方向健康度（枚举来自 .ws.yaml enums.health）"
+    },
+    "focus": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "\\S",
+      "description": "当前重点聚焦目标"
+    },
+    "updated": {
+      "type": "string",
+      "format": "date",
+      "description": "最近更新日期（YAML 裸 ISO 日期 YYYY-MM-DD）"
+    },
+    "next_review": {
+      "type": "string",
+      "format": "date",
+      "description": "下次复核日期（YAML 裸 ISO 日期 YYYY-MM-DD，不得早于 updated）"
+    },
+    "change_note": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "\\S",
+      "description": "最近一次变更摘要"
+    },
+    "milestones": {
+      "type": ["array", "null"],
+      "description": "方向里程碑列表（可为空 [] 或 null）",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["name", "due", "done_when", "status"],
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "pattern": "\\S",
+            "description": "里程碑名称"
+          },
+          "due": {
+            "type": "string",
+            "format": "date",
+            "description": "截止日期（YAML 裸 ISO 日期 YYYY-MM-DD）"
+          },
+          "done_when": {
+            "type": "string",
+            "minLength": 1,
+            "pattern": "\\S",
+            "description": "完成判据（DoD）"
+          },
+          "status": {
+            "type": "string",
+            "x-ws-enum": "enums.milestone_status",
+            "description": "里程碑状态（枚举来自 .ws.yaml enums.milestone_status）"
+          }
+        }
+      }
+    }
+  }
+}

@@ -12,9 +12,10 @@ import (
 	"github.com/dsdashun/wsctl/internal/config"
 	"github.com/dsdashun/wsctl/internal/diag"
 	"github.com/dsdashun/wsctl/internal/model"
+	"github.com/dsdashun/wsctl/internal/schema"
 )
 
-func loadGovernancePages(cfg *config.Config, today time.Time, col *diag.Collector) []model.DocPage {
+func loadGovernancePages(cfg *config.Config, schemas *schema.Set, today time.Time, col *diag.Collector) []model.DocPage {
 	var candidates []string
 	seen := map[string]bool{}
 	addCandidate := func(rel string) {
@@ -75,19 +76,13 @@ func loadGovernancePages(cfg *config.Config, today time.Time, col *diag.Collecto
 		if !ok {
 			continue
 		}
-		if doc.Has("review_by") {
-			ln, cn := doc.FieldPos("review_by")
-			col.Error("WS-SCHEMA-002", rel, ln, cn, "请使用 next_review 替代已更名的 review_by")
+		schemas.Validate("doc", doc, rel, col)
+		ds, _ := doc.String("doc_status")
+		if ds == "" {
+			ds = "active"
 		}
-		for _, k := range []string{"title", "summary", "updated", "next_review", "change_note"} {
-			if val, ok := doc.String(k); !ok || strings.TrimSpace(val) == "" {
-				ln, cn := doc.FieldPos(k)
-				col.Errorf("WS-SCHEMA-001", rel, ln, cn, "缺少字段 %s", k)
-			}
-		}
-		ds := checkActiveDocStatus(doc, rel, col)
-		updated, _, updatedOK := checkDocDate(doc, "updated", rel, false, true, col)
-		review, _, reviewOK := checkDocDate(doc, "next_review", rel, false, true, col)
+		updated, _, updatedOK := parseDocDateValue(doc, "updated", false)
+		review, _, reviewOK := parseDocDateValue(doc, "next_review", false)
 		if updatedOK && reviewOK && review.Before(updated) {
 			ln, cn := doc.FieldPos("next_review")
 			col.Error("WS-DATE-004", rel, ln, cn, "next_review 早于 updated")
@@ -120,7 +115,7 @@ func loadGovernancePages(cfg *config.Config, today time.Time, col *diag.Collecto
 	return pages
 }
 
-func loadDocPages(cfg *config.Config, today time.Time, blocks []model.Block, people []model.Person, col *diag.Collector) []model.DocPage {
+func loadDocPages(cfg *config.Config, schemas *schema.Set, today time.Time, blocks []model.Block, people []model.Person, col *diag.Collector) []model.DocPage {
 	portfolioDir := filepath.Join(cfg.Root, "portfolio")
 	if info, err := os.Stat(portfolioDir); err != nil || !info.IsDir() {
 		return nil
@@ -174,27 +169,19 @@ func loadDocPages(cfg *config.Config, today time.Time, blocks []model.Block, peo
 		if !ok {
 			continue
 		}
-		if doc.Has("review_by") {
-			ln, cn := doc.FieldPos("review_by")
-			col.Error("WS-SCHEMA-002", rel, ln, cn, "请使用 next_review 替代已更名的 review_by")
-		}
-		for _, k := range []string{"title", "updated", "next_review", "change_note"} {
-			if val, ok := doc.String(k); !ok || strings.TrimSpace(val) == "" {
-				ln, cn := doc.FieldPos(k)
-				col.Errorf("WS-SCHEMA-001", rel, ln, cn, "缺少字段 %s", k)
-			}
-		}
 		isProjectReadme := len(parts) == 4 && parts[1] == "projects" && base == "README.md"
-		if !isProjectReadme {
-			if sum, ok := doc.String("summary"); !ok || strings.TrimSpace(sum) == "" {
-				ln, cn := doc.FieldPos("summary")
-				col.Error("WS-SCHEMA-001", rel, ln, cn, "缺少字段 summary（一句话说明本页用途，供 wsctl index 展示）")
-			}
+		if isProjectReadme && cfg.Modules.Projects {
+			schemas.Validate("project", doc, rel, col)
+		} else {
+			schemas.Validate("doc", doc, rel, col)
 		}
 
-		ds := checkActiveDocStatus(doc, rel, col)
-		updated, _, updatedOK := checkDocDate(doc, "updated", rel, false, true, col)
-		review, _, reviewOK := checkDocDate(doc, "next_review", rel, false, true, col)
+		ds, _ := doc.String("doc_status")
+		if ds == "" {
+			ds = "active"
+		}
+		updated, _, updatedOK := parseDocDateValue(doc, "updated", false)
+		review, _, reviewOK := parseDocDateValue(doc, "next_review", false)
 		if updatedOK && reviewOK && review.Before(updated) {
 			ln, cn := doc.FieldPos("next_review")
 			col.Error("WS-DATE-004", rel, ln, cn, "next_review 早于 updated")
@@ -253,62 +240,31 @@ func loadDocPages(cfg *config.Config, today time.Time, blocks []model.Block, peo
 		}
 
 		if kind == "客户项目" && cfg.Modules.Projects {
-			for _, k := range []string{"project", "direction", "type", "project_status", "due_note"} {
-				if val, ok := doc.String(k); !ok || strings.TrimSpace(val) == "" {
-					ln, cn := doc.FieldPos(k)
-					col.Errorf("WS-SCHEMA-001", rel, ln, cn, "客户项目缺少字段 %s", k)
-				}
-			}
-			if !doc.Has("owners") {
-				col.Error("WS-SCHEMA-001", rel, 1, 1, "客户项目缺少字段 owners")
-			}
-			if !doc.Has("due") {
-				col.Error("WS-SCHEMA-001", rel, 1, 1, "客户项目缺少字段 due（无固定日期写 null）")
-			}
 			dirVal, _ := doc.String("direction")
-			if dirVal != blockID {
+			if cfg.HasBlock(dirVal) && dirVal != blockID {
 				ln, cn := doc.FieldPos("direction")
 				col.Errorf("WS-SCHEMA-006", rel, ln, cn, "direction 应为 %s，实际为 %q", blockID, dirVal)
 			}
 			pType, _ := doc.String("type")
-			if !config.HasEnum(cfg.Enums.ProjectTypes, pType) {
-				ln, cn := doc.FieldPos("type")
-				col.Errorf("WS-SCHEMA-003", rel, ln, cn, "type 不在枚举内：%q", pType)
-			}
 			pStatus, _ := doc.String("project_status")
-			if !config.HasEnum(cfg.Enums.ProjectStatus, pStatus) {
-				ln, cn := doc.FieldPos("project_status")
-				col.Errorf("WS-SCHEMA-003", rel, ln, cn, "project_status 不在枚举内：%q", pStatus)
-			}
 			owners, ownersExists, ownersIsList := doc.StringSlice("owners")
-			if !ownersExists || !ownersIsList || len(owners) == 0 {
-				ln, cn := doc.FieldPos("owners")
-				col.Error("WS-SCHEMA-003", rel, ln, cn, "owners 必须是非空人员 ID 列表")
-			} else {
+			if ownersExists && ownersIsList {
 				for _, oid := range owners {
-					if cfg.Modules.Team {
-						if !personIDs[oid] {
-							ln, cn := doc.FieldPos("owners")
-							col.Errorf("WS-SCHEMA-006", rel, ln, cn, "owners 包含不存在的人员 ID：%q", oid)
-						}
-					} else if strings.TrimSpace(oid) == "" {
+					if cfg.Modules.Team && strings.TrimSpace(oid) != "" && !personIDs[oid] {
 						ln, cn := doc.FieldPos("owners")
-						col.Error("WS-SCHEMA-001", rel, ln, cn, "owners 不能包含空字符串")
+						col.Errorf("WS-SCHEMA-006", rel, ln, cn, "owners 包含不存在的人员 ID：%q", oid)
 					}
 				}
 			}
 
 			var duePtr *time.Time
-			if doc.Has("due") {
-				due, isNull, dueOK := checkDocDate(doc, "due", rel, true, true, col)
-				if dueOK && !isNull {
-					dCopy := due
-					duePtr = &dCopy
-					dueNote, _ := doc.String("due_note")
-					if due.Before(today) && !cfg.IsProjectClosed(pStatus) {
-						ln, cn := doc.FieldPos("due")
-						col.Warnf("WS-LIMIT-004", rel, ln, cn, "客户项目截止日 %s 已过期，状态为 %s（%s）", formatDate(due), pStatus, dueNote)
-					}
+			if due, isNull, dueOK := parseDocDateValue(doc, "due", true); dueOK && !isNull {
+				dCopy := due
+				duePtr = &dCopy
+				dueNote, _ := doc.String("due_note")
+				if due.Before(today) && !cfg.IsProjectClosed(pStatus) {
+					ln, cn := doc.FieldPos("due")
+					col.Warnf("WS-LIMIT-004", rel, ln, cn, "客户项目截止日 %s 已过期，状态为 %s（%s）", formatDate(due), pStatus, dueNote)
 				}
 			}
 			page.Project, _ = doc.String("project")

@@ -10,10 +10,11 @@ import (
 	"github.com/dsdashun/wsctl/internal/diag"
 	"github.com/dsdashun/wsctl/internal/frontmatter"
 	"github.com/dsdashun/wsctl/internal/model"
+	"github.com/dsdashun/wsctl/internal/schema"
 	"gopkg.in/yaml.v3"
 )
 
-func loadBlocks(cfg *config.Config, today time.Time, people []model.Person, col *diag.Collector) []model.Block {
+func loadBlocks(cfg *config.Config, schemas *schema.Set, today time.Time, people []model.Person, col *diag.Collector) []model.Block {
 	var blocks []model.Block
 	personIDs := personIDSet(people)
 
@@ -28,46 +29,24 @@ func loadBlocks(cfg *config.Config, today time.Time, people []model.Person, col 
 		if !ok {
 			continue
 		}
-		if doc.Has("review_by") {
-			ln, cn := doc.FieldPos("review_by")
-			col.Error("WS-SCHEMA-002", rel, ln, cn, "请使用 next_review 替代已更名的 review_by")
-		}
-		required := []string{"block", "name", "owner", "lifecycle", "stage", "health", "focus", "updated", "next_review", "change_note", "milestones"}
-		for _, k := range required {
-			if !doc.Has(k) {
-				col.Errorf("WS-SCHEMA-001", rel, 1, 1, "缺少字段 %s", k)
-			}
-		}
+		schemas.Validate("block-status", doc, rel, col)
 
 		blkVal, _ := doc.String("block")
-		if blkVal != blockID {
+		if cfg.HasBlock(blkVal) && blkVal != blockID {
 			ln, cn := doc.FieldPos("block")
 			col.Errorf("WS-SCHEMA-006", rel, ln, cn, "block 应为 %s，实际为 %q", blockID, blkVal)
 		}
 		owner, _ := doc.String("owner")
-		if cfg.Modules.Team {
-			if !personIDs[owner] {
-				ln, cn := doc.FieldPos("owner")
-				col.Errorf("WS-SCHEMA-006", rel, ln, cn, "owner 不在人员清单中：%q", owner)
-			}
-		} else if owner == "" {
+		if cfg.Modules.Team && owner != "" && !personIDs[owner] {
 			ln, cn := doc.FieldPos("owner")
-			col.Error("WS-SCHEMA-001", rel, ln, cn, "缺少字段 owner")
+			col.Errorf("WS-SCHEMA-006", rel, ln, cn, "owner 不在人员清单中：%q", owner)
 		}
 
 		lifecycle, _ := doc.String("lifecycle")
-		if _, ok := model.LifecycleLabels[lifecycle]; !ok {
-			ln, cn := doc.FieldPos("lifecycle")
-			col.Errorf("WS-SCHEMA-003", rel, ln, cn, "lifecycle 不在枚举内：%q", lifecycle)
-		}
 		health, _ := doc.String("health")
-		if !config.HasEnum(cfg.Enums.Health, health) {
-			ln, cn := doc.FieldPos("health")
-			col.Errorf("WS-SCHEMA-003", rel, ln, cn, "health 不在枚举内：%q", health)
-		}
 
-		updated, _, updatedOK := checkDocDate(doc, "updated", rel, false, true, col)
-		review, _, reviewOK := checkDocDate(doc, "next_review", rel, false, true, col)
+		updated, _, updatedOK := parseDocDateValue(doc, "updated", false)
+		review, _, reviewOK := parseDocDateValue(doc, "next_review", false)
 		if updatedOK && reviewOK && review.Before(updated) {
 			ln, cn := doc.FieldPos("next_review")
 			col.Error("WS-DATE-004", rel, ln, cn, "next_review 早于 updated")
@@ -125,15 +104,12 @@ func parseMilestones(cfg *config.Config, doc *frontmatter.Document, rel string, 
 		return nil
 	}
 	if msNode.Kind != yaml.SequenceNode {
-		ln, cn := doc.FieldPos("milestones")
-		col.Error("WS-SCHEMA-003", rel, ln, cn, "milestones 必须是列表")
 		return nil
 	}
 	var out []model.Milestone
 	for idx, item := range msNode.Content {
 		i := idx + 1
 		if item.Kind != yaml.MappingNode {
-			col.Errorf("WS-SCHEMA-003", rel, item.Line, item.Column, "里程碑 %d 条目必须是映射", i)
 			continue
 		}
 		fields := map[string]*yaml.Node{}
@@ -149,23 +125,17 @@ func parseMilestones(cfg *config.Config, doc *frontmatter.Document, rel string, 
 		}
 
 		mName := getStr("name")
-		if mName == "" {
-			col.Errorf("WS-SCHEMA-001", rel, item.Line, item.Column, "里程碑 %d 缺少 name", i)
-		}
 		doneWhen := getStr("done_when")
-		if doneWhen == "" {
-			col.Errorf("WS-SCHEMA-001", rel, item.Line, item.Column, "里程碑 %d 缺少 done_when（完成判据）", i)
-		}
 		st := getStr("status")
-		if !config.HasEnum(cfg.Enums.MilestoneStatus, st) {
-			ln, cn := item.Line, item.Column
-			if sn, exists := fields["status"]; exists && sn.Line > 0 {
-				ln, cn = sn.Line, sn.Column
-			}
-			col.Errorf("WS-SCHEMA-003", rel, ln, cn, "里程碑 %d status 不在枚举内：%q", i, st)
-		}
 		dueNode := fields["due"]
-		due, _, dueOK := checkDateNode(dueNode, rel, item.Line, item.Column, fmt.Sprintf("里程碑 %d due", i), false, true, col)
+		var due time.Time
+		dueOK := false
+		if dueNode != nil {
+			if dt, _, kind := frontmatter.ParseBareDate(dueNode, false); kind == frontmatter.DateOK {
+				due = dt
+				dueOK = true
+			}
+		}
 		if dueOK && due.Before(today) && !cfg.IsMilestoneClosed(st) {
 			ln, cn := item.Line, item.Column
 			if dueNode != nil && dueNode.Line > 0 {

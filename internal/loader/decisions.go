@@ -9,10 +9,11 @@ import (
 	"github.com/dsdashun/wsctl/internal/config"
 	"github.com/dsdashun/wsctl/internal/diag"
 	"github.com/dsdashun/wsctl/internal/model"
+	"github.com/dsdashun/wsctl/internal/schema"
 	"gopkg.in/yaml.v3"
 )
 
-func loadDecisions(cfg *config.Config, col *diag.Collector) []model.Decision {
+func loadDecisions(cfg *config.Config, schemas *schema.Set, col *diag.Collector) []model.Decision {
 	var paths []string
 	decDir := filepath.Join(cfg.Root, "decisions")
 	if matches, err := filepath.Glob(filepath.Join(decDir, "[0-9][0-9][0-9][0-9]-*.md")); err == nil {
@@ -38,6 +39,8 @@ func loadDecisions(cfg *config.Config, col *diag.Collector) []model.Decision {
 		if !ok {
 			continue
 		}
+		schemas.Validate("decision", doc, rel, col)
+
 		stem := strings.TrimSuffix(filepath.Base(abs), filepath.Ext(abs))
 		expectedID := strings.SplitN(stem, "-", 2)[0]
 		parts := strings.Split(rel, "/")
@@ -46,57 +49,25 @@ func loadDecisions(cfg *config.Config, col *diag.Collector) []model.Decision {
 			expectedScope = parts[1]
 		}
 
-		if doc.Has("next_review") || doc.Has("review_by") {
-			key := "next_review"
-			if !doc.Has(key) {
-				key = "review_by"
-			}
-			ln, cn := doc.FieldPos(key)
-			col.Error("WS-ADR-003", rel, ln, cn, "决策与 ADR 不设 next_review（决策不按时间过期）")
-		}
-		if doc.Has("status") {
-			ln, cn := doc.FieldPos("status")
-			col.Error("WS-SCHEMA-002", rel, ln, cn, "决策请使用 decision_status 替代 status")
-		}
-
 		idNode, hasID := doc.Node("id")
-		if !hasID || idNode.Kind != yaml.ScalarNode || idNode.Tag != "!!str" || idNode.Value != expectedID {
+		if hasID && idNode != nil && idNode.Kind == yaml.ScalarNode && idNode.Tag == "!!str" &&
+			len(idNode.Value) == 4 && idNode.Value != expectedID {
 			ln, cn := doc.FieldPos("id")
-			actual := ""
-			if idNode != nil {
-				actual = idNode.Value
-			}
-			col.Errorf("WS-ADR-001", rel, ln, cn, "id 应为字符串 %q，实际为 %q", expectedID, actual)
+			col.Errorf("WS-ADR-001", rel, ln, cn, "id 应为字符串 %q，实际为 %q", expectedID, idNode.Value)
 		}
 
-		title := checkRequiredString(doc, "title", rel, col)
-		summary := checkRequiredString(doc, "summary", rel, col)
-
+		title, _ := doc.String("title")
+		summary, _ := doc.String("summary")
 		ds, _ := doc.String("decision_status")
-		if _, ok := model.DecisionStatusLabels[ds]; !ok {
-			ln, cn := doc.FieldPos("decision_status")
-			col.Errorf("WS-SCHEMA-003", rel, ln, cn, "decision_status 不在枚举内：%q", ds)
-		}
-
-		dt, _, dtOK := checkDocDate(doc, "date", rel, false, true, col)
+		dt, _, dtOK := parseDocDateValue(doc, "date", false)
 
 		scope, _ := doc.String("scope")
-		if scope != expectedScope {
+		if cfg.ValidScopes()[scope] && scope != expectedScope {
 			ln, cn := doc.FieldPos("scope")
 			col.Errorf("WS-ADR-002", rel, ln, cn, "scope 应为 %q，实际为 %q", expectedScope, scope)
 		}
 
-		supersedes, supExists, supIsList := doc.StringSlice("supersedes")
-		if !supExists || !supIsList {
-			ln, cn := doc.FieldPos("supersedes")
-			col.Error("WS-SCHEMA-001", rel, ln, cn, "缺少 supersedes 列表（可为空 []）")
-		}
-
-		supByNode, supByExists := doc.Node("superseded_by")
-		if !supByExists || supByNode == nil || supByNode.Kind != yaml.ScalarNode || supByNode.Tag != "!!str" {
-			ln, cn := doc.FieldPos("superseded_by")
-			col.Error("WS-SCHEMA-001", rel, ln, cn, "缺少 superseded_by 字符串（可为空 \"\"）")
-		}
+		supersedes, _, _ := doc.StringSlice("supersedes")
 		supBy, _ := doc.String("superseded_by")
 
 		d := model.Decision{

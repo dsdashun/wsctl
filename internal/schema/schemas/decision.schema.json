@@ -1,0 +1,81 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://wsctl.local/schemas/decision.schema.json",
+  "title": "Decision / ADR Frontmatter",
+  "description": "decisions/NNNN-*.md 与 portfolio/<block>/design/adr/NNNN-*.md 顶部 YAML frontmatter 契约。",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "id",
+    "title",
+    "summary",
+    "decision_status",
+    "date",
+    "scope",
+    "supersedes",
+    "superseded_by"
+  ],
+  "x-ws-deprecated": {
+    "status": {
+      "code": "WS-SCHEMA-002",
+      "message": "决策请使用 decision_status 替代 status"
+    },
+    "next_review": {
+      "code": "WS-ADR-003",
+      "message": "决策与 ADR 不设 next_review（决策不按时间过期）"
+    },
+    "review_by": {
+      "code": "WS-ADR-003",
+      "message": "决策与 ADR 不设 next_review（决策不按时间过期）"
+    }
+  },
+  "properties": {
+    "id": {
+      "type": "string",
+      "pattern": "^\\d{4}$",
+      "x-ws-code": "WS-ADR-001",
+      "description": "4 位数字字符串编号（须加引号如 \"0001\"，且与文件名前缀一致）"
+    },
+    "title": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "\\S",
+      "description": "决策标题"
+    },
+    "summary": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "\\S",
+      "description": "一句话概括决策结论与影响"
+    },
+    "decision_status": {
+      "type": "string",
+      "enum": ["proposed", "accepted", "superseded", "rejected"],
+      "description": "决策状态（内置状态机）"
+    },
+    "date": {
+      "type": "string",
+      "format": "date",
+      "description": "决策日期（YAML 裸 ISO 日期 YYYY-MM-DD）"
+    },
+    "scope": {
+      "type": "string",
+      "x-ws-enum": "valid_scopes",
+      "x-ws-code": "WS-ADR-002",
+      "description": "作用域（root_scope 或方向 ID，须与路径位置一致）"
+    },
+    "supersedes": {
+      "type": ["array", "null"],
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "pattern": "\\S"
+      },
+      "description": "被本决策取代的旧决策相对路径列表（可为空 []）"
+    },
+    "superseded_by": {
+      "type": "string",
+      "description": "取代本决策的新决策相对路径（可为空 \"\"）"
+    }
+  }
+}

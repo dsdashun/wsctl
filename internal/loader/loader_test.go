@@ -187,4 +187,30 @@ enums:
 			t.Fatalf("unexpected degraded counts: issues=%d decisions=%d", len(ws.Issues), len(ws.Decisions))
 		}
 	})
+
+	t.Run("unknown frontmatter field reports WS-SCHEMA-007 with line number", func(t *testing.T) {
+		root := t.TempDir()
+		writeTestFile(t, root, ".ws.yaml", baseTeamConfigYAML())
+		writeTestFile(t, root, "00-charter.md", "---\ntitle: 章程\nsummary: 职责\nupdated: 2026-12-01\nnext_reivew: 2027-01-01\nnext_review: 2027-01-01\nchange_note: init\n---\n")
+		writeTestFile(t, root, "team/people/alice.yaml", "id: alice\nname: 张三\nrole: leader\nblocks: [b1]\nstatus: active\nupdated: 2026-12-01\nextra_person_key: foo\n")
+		writeTestFile(t, root, "portfolio/b1/README.md", "# b1\n")
+		writeTestFile(t, root, "portfolio/b1/overview.md", "---\ntitle: 综述\nsummary: 综述\nupdated: 2026-12-01\nnext_review: 2027-01-01\nchange_note: init\n---\n")
+		writeTestFile(t, root, "portfolio/b1/status.md", "---\nblock: b1\nname: 方向一\nowner: alice\nlifecycle: active\nstage: 推进\nhealth: 正常\nfocus: 交付\nupdated: 2026-12-01\nnext_review: 2027-01-01\nchange_note: init\nmilestones: []\n---\n")
+
+		cfg, err := config.Load(root, "0.1.0")
+		if err != nil {
+			t.Fatal(err)
+		}
+		col := diag.NewCollector()
+		if _, err := LoadWorkspace(cfg, today, col); err != nil {
+			t.Fatal(err)
+		}
+		diags := col.Errors()
+		if !hasDiagCode(diags, diag.SeverityError, "WS-SCHEMA-007", "00-charter.md", 5) {
+			t.Errorf("expected WS-SCHEMA-007 on 00-charter.md line 5, got: %v", diags)
+		}
+		if !hasDiagCode(diags, diag.SeverityError, "WS-SCHEMA-007", "team/people/alice.yaml", 7) {
+			t.Errorf("expected WS-SCHEMA-007 on team/people/alice.yaml line 7, got: %v", diags)
+		}
+	})
 }
