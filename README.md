@@ -11,7 +11,8 @@
 | [AGENTS.md](AGENTS.md) | 入口契约 | 本仓 Coding Agent 必读顺序、文档分层引用约定与工程不变量 |
 | [docs/specs/01-architecture-and-contract.md](docs/specs/01-architecture-and-contract.md) | 持久契约 | 架构设计、`.ws.yaml` 契约（Schema v1）、`WS-*` 规则码、Go 包边界与 CLI 契约 |
 | [docs/specs/02-acceptance-spec.md](docs/specs/02-acceptance-spec.md) | 持久契约 | 五层验收金字塔、全量对拍规范、异质仓用例与性能/可调试性门槛 |
-| [docs/plans/20261202-v1-migration.md](docs/plans/20261202-v1-migration.md) | 阶段计划 | 第一阶段从 `tools/ws.py` 迁移至 `wsctl` 的 M1 至 M4 拆解、基准快照与退役门禁 |
+| [docs/adr/README.md](docs/adr/README.md) | 架构决策 | 架构演进决策记录（ADR）规范与历史决策索引 |
+| [docs/plans/](docs/plans/) | 阶段计划 | 按日期归档的一次性阶段施工计划（按需查阅，收口后冻结留痕） |
 
 ## 命令树
 
