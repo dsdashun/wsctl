@@ -2,10 +2,13 @@ VERSION ?= 0.1.0
 COMMIT  ?= $(shell git rev-parse --short HEAD 2>/dev/null || echo local)
 LDFLAGS := -s -w -X github.com/dsdashun/wsctl/internal/cli.Version=$(VERSION) -X github.com/dsdashun/wsctl/internal/cli.Commit=$(COMMIT)
 
-.PHONY: build test parity build-all clean
+.PHONY: build install test parity build-all clean
 
 build:
 	CGO_ENABLED=0 go build -ldflags "$(LDFLAGS)" -o wsctl ./cmd/wsctl
+
+install:
+	CGO_ENABLED=0 go install -ldflags "$(LDFLAGS)" ./cmd/wsctl
 
 test:
 	go test -count=1 -race ./...

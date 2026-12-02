@@ -190,3 +190,40 @@ func TestIssueNewAndLogLifecycle(t *testing.T) {
 		t.Fatalf("expected next_check 2026-12-10 on reopen, got %v %v", nc, isNull)
 	}
 }
+
+func TestIssueCommaSeparatedParticipants(t *testing.T) {
+	cfg, ws, today := setupMutateRepo(t)
+	res, err := IssueNew(cfg, ws, today, NewIssueOpts{
+		Title:        "逗号协同人",
+		Scope:        "b1",
+		Owner:        "张三",
+		Participants: []string{"张三, 李四，li-si"},
+		DoneWhen:     "完成",
+	})
+	if err != nil {
+		t.Fatalf("IssueNew with comma-separated participants failed: %v", err)
+	}
+	raw, err := os.ReadFile(filepath.Join(cfg.Root, res.RelPath))
+	if err != nil {
+		t.Fatal(err)
+	}
+	doc, _, _ := frontmatter.Split(string(raw))
+	parts, _, _ := doc.StringSlice("participants")
+	if len(parts) != 1 || parts[0] != "li-si" {
+		t.Fatalf("expected [li-si], got %v", parts)
+	}
+
+	ws, _ = loader.LoadWorkspace(cfg, today, diag.NewCollector())
+	if _, err := IssueLog(cfg, ws, today, LogIssueOpts{
+		IssueID:            res.ID,
+		Message:            "移除协同人",
+		RemoveParticipants: []string{"张三，李四"},
+	}); err != nil {
+		t.Fatalf("IssueLog with comma-separated remove-participants failed: %v", err)
+	}
+	raw2, _ := os.ReadFile(filepath.Join(cfg.Root, res.RelPath))
+	doc2, _, _ := frontmatter.Split(string(raw2))
+	if p2, exists, _ := doc2.StringSlice("participants"); exists && len(p2) > 0 {
+		t.Fatalf("expected participants cleared, got %v", p2)
+	}
+}

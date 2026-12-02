@@ -84,6 +84,19 @@ func parseOptionalCLIDate(raw string, fieldName string) (bool, *time.Time, error
 	return true, &t, nil
 }
 
+func expandMemberArgs(items []string) []string {
+	var out []string
+	for _, item := range items {
+		norm := strings.ReplaceAll(item, "，", ",")
+		for _, part := range strings.Split(norm, ",") {
+			if trimmed := strings.TrimSpace(part); trimmed != "" {
+				out = append(out, trimmed)
+			}
+		}
+	}
+	return out
+}
+
 func resolveMember(cfg *config.Config, ws *model.Workspace, raw, roleName string) (string, error) {
 	s := strings.TrimSpace(raw)
 	if s == "" {
@@ -248,7 +261,7 @@ func IssueNew(cfg *config.Config, ws *model.Workspace, today time.Time, opts New
 	}
 	var partIDs []string
 	seenPart := map[string]bool{}
-	for _, rawP := range opts.Participants {
+	for _, rawP := range expandMemberArgs(opts.Participants) {
 		pid, err := resolveMember(cfg, ws, rawP, "participants")
 		if err != nil {
 			return nil, err
@@ -412,7 +425,7 @@ func IssueLog(cfg *config.Config, ws *model.Workspace, today time.Time, opts Log
 		it.Participants = filtered
 	}
 
-	for _, rawP := range opts.AddParticipants {
+	for _, rawP := range expandMemberArgs(opts.AddParticipants) {
 		pid, err := resolveMember(cfg, ws, rawP, "add-participants")
 		if err != nil {
 			return nil, err
@@ -432,7 +445,7 @@ func IssueLog(cfg *config.Config, ws *model.Workspace, today time.Time, opts Log
 		}
 	}
 
-	for _, rawP := range opts.RemoveParticipants {
+	for _, rawP := range expandMemberArgs(opts.RemoveParticipants) {
 		pid, err := resolveMember(cfg, ws, rawP, "remove-participants")
 		if err != nil {
 			return nil, err
