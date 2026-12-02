@@ -53,19 +53,26 @@ func collectEnumSources(node any, out map[string]bool) {
 	}
 }
 
-func schemaPropertyKeys(t *testing.T, entityID string) []string {
+func schemaPropertyKeys(t *testing.T, entityID string, nestedPath ...string) []string {
 	t.Helper()
 	raw, err := RawJSON(entityID)
 	if err != nil {
 		t.Fatalf("RawJSON(%s): %v", entityID, err)
 	}
-	var root map[string]any
-	if err := json.Unmarshal(raw, &root); err != nil {
+	var cur map[string]any
+	if err := json.Unmarshal(raw, &cur); err != nil {
 		t.Fatalf("Unmarshal(%s): %v", entityID, err)
 	}
-	props, ok := root["properties"].(map[string]any)
+	for _, seg := range nestedPath {
+		next, ok := cur[seg].(map[string]any)
+		if !ok {
+			t.Fatalf("%s missing nested object %q", entityID, seg)
+		}
+		cur = next
+	}
+	props, ok := cur["properties"].(map[string]any)
 	if !ok {
-		t.Fatalf("%s missing properties object", entityID)
+		t.Fatalf("%s missing properties object at %v", entityID, nestedPath)
 	}
 	keys := make([]string, 0, len(props))
 	for k := range props {
@@ -126,7 +133,7 @@ func TestContractAllSchemasCompileAndKnownEnums(t *testing.T) {
 }
 
 func TestContractSchemaMatchesModelFields(t *testing.T) {
-	checkAlignment := func(t *testing.T, entityID string, structVal any, fieldToYAML map[string]string, runtimeOnly map[string]bool) {
+	checkAlignment := func(t *testing.T, entityID string, structVal any, fieldToYAML map[string]string, runtimeOnly map[string]bool, nestedPath ...string) {
 		t.Helper()
 		rt := reflect.TypeOf(structVal)
 		expectedYAML := make(map[string]bool)
@@ -143,7 +150,7 @@ func TestContractSchemaMatchesModelFields(t *testing.T) {
 			expectedYAML[yName] = true
 		}
 
-		schemaKeys := schemaPropertyKeys(t, entityID)
+		schemaKeys := schemaPropertyKeys(t, entityID, nestedPath...)
 		schemaSet := make(map[string]bool, len(schemaKeys))
 		for _, k := range schemaKeys {
 			schemaSet[k] = true
@@ -211,6 +218,17 @@ func TestContractSchemaMatchesModelFields(t *testing.T) {
 		}, map[string]bool{
 			"HasUpdated": true, "HasNextReview": true, "Path": true, "Page": true, "Body": true,
 		})
+	})
+
+	t.Run("block-status.milestones[]", func(t *testing.T) {
+		checkAlignment(t, "block-status", model.Milestone{}, map[string]string{
+			"Name":     "name",
+			"Due":      "due",
+			"DoneWhen": "done_when",
+			"Status":   "status",
+		}, map[string]bool{
+			"HasDue": true,
+		}, "properties", "milestones", "items")
 	})
 
 	t.Run("decision", func(t *testing.T) {
