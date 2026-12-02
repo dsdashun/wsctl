@@ -3,6 +3,7 @@ package e2e_test
 import (
 	"bytes"
 	"crypto/sha256"
+	"encoding/json"
 	"fmt"
 	"io"
 	"io/fs"
@@ -407,5 +408,134 @@ func TestL4HeterogeneousAndFaultInjection(t *testing.T) {
 	}
 	if sha256File(t, issFile) != issHash {
 		t.Fatal("read-only issue file was modified")
+	}
+}
+
+func TestL2AndL4SchemaCommandAndStrictFields(t *testing.T) {
+	// 1. Scaffold team preset passes wsctl check --strict (no WS-SCHEMA-007 on templates)
+	teamDir := t.TempDir()
+	code, _, stderr := runCLI(t, teamDir, "--today", "2026-12-03", "init", "--preset", "team")
+	if code != 0 {
+		t.Fatalf("init --preset team failed (%d): %s", code, stderr)
+	}
+	if code, _, stderr = runCLI(t, teamDir, "--today", "2026-12-03", "check", "--strict"); code != 0 {
+		t.Fatalf("team scaffold check --strict failed (%d): %s", code, stderr)
+	}
+
+	// 2. wsctl schema --list (md, text, json)
+	for _, fmtArg := range []string{"md", "text", "json"} {
+		code, out, stderr := runCLI(t, teamDir, "schema", "--list", "--format", fmtArg)
+		if code != 0 {
+			t.Fatalf("schema --list --format %s failed (%d): %s", fmtArg, code, stderr)
+		}
+		if !strings.Contains(out, "issue") || !strings.Contains(out, "block-status") || !strings.Contains(out, "person") {
+			t.Fatalf("schema --list (%s) missing entities:\n%s", fmtArg, out)
+		}
+	}
+
+	// 3. wsctl schema issue (hydrated JSON without x-ws-*) + --format md
+	code, out, stderr := runCLI(t, teamDir, "schema", "issue")
+	if code != 0 {
+		t.Fatalf("schema issue failed (%d): %s", code, stderr)
+	}
+	if strings.Contains(out, "x-ws-") {
+		t.Fatalf("hydrated schema output must strip x-ws-* keys:\n%s", out)
+	}
+	var parsed map[string]any
+	if err := json.Unmarshal([]byte(out), &parsed); err != nil {
+		t.Fatalf("schema issue output invalid JSON: %v", err)
+	}
+	props := parsed["properties"].(map[string]any)
+	scopeProp := props["scope"].(map[string]any)
+	enumList, ok := scopeProp["enum"].([]any)
+	if !ok || len(enumList) != 2 {
+		t.Fatalf("expected hydrated scope enum [demo team], got %v", scopeProp["enum"])
+	}
+
+	code, mdOut, stderr := runCLI(t, teamDir, "schema", "issue", "--format", "md")
+	if code != 0 || !strings.Contains(mdOut, "issue_status") || !strings.Contains(mdOut, "demo") {
+		t.Fatalf("schema issue --format md failed (%d): %s\n%s", code, stderr, mdOut)
+	}
+
+	// 4. --raw and fallback outside any .ws.yaml workspace
+	emptyDir := t.TempDir()
+	code, rawOut, stderr := runCLI(t, emptyDir, "schema", "issue", "--raw")
+	if code != 0 || !strings.Contains(rawOut, "x-ws-enum") {
+		t.Fatalf("schema issue --raw in empty dir failed (%d): %s", code, stderr)
+	}
+	code, fallbackOut, stderr := runCLI(t, emptyDir, "schema", "issue")
+	if code != 0 || !strings.Contains(fallbackOut, "x-ws-enum") {
+		t.Fatalf("schema issue fallback in empty dir failed (%d): %s", code, stderr)
+	}
+
+	// 5. Unknown entity -> exit 2
+	if code, _, _ := runCLI(t, teamDir, "schema", "non-existent-entity"); code != 2 {
+		t.Fatalf("expected exit 2 for unknown entity, got %d", code)
+	}
+
+	// 6. --all --out exports 8 valid .schema.json files outside repo; rejects in-repo path
+	exportDir := t.TempDir()
+	code, _, stderr = runCLI(t, teamDir, "schema", "--all", "--out", exportDir)
+	if code != 0 {
+		t.Fatalf("schema --all --out failed (%d): %s", code, stderr)
+	}
+	entries, err := os.ReadDir(exportDir)
+	if err != nil || len(entries) != 8 {
+		t.Fatalf("expected 8 exported schema files, got %d (err=%v)", len(entries), err)
+	}
+	for _, ent := range entries {
+		data, err := os.ReadFile(filepath.Join(exportDir, ent.Name()))
+		if err != nil {
+			t.Fatal(err)
+		}
+		var doc any
+		if err := json.Unmarshal(data, &doc); err != nil {
+			t.Fatalf("exported %s invalid JSON: %v", ent.Name(), err)
+		}
+	}
+
+	insideDir := filepath.Join(teamDir, "exported_schemas")
+	code, _, stderr = runCLI(t, teamDir, "schema", "--all", "--out", insideDir)
+	if code != 2 || !strings.Contains(stderr, "WS-EXPORT-001") {
+		t.Fatalf("expected exit 2 WS-EXPORT-001 for in-repo schema export, got %d: %s", code, stderr)
+	}
+	if _, err := os.Stat(insideDir); !os.IsNotExist(err) {
+		t.Fatal("in-repo schema export dir must not be created")
+	}
+
+	// 7. Unknown frontmatter key triggers WS-SCHEMA-007 with exact line/col in JSON output
+	charterPath := filepath.Join(teamDir, "00-charter.md")
+	charterRaw, err := os.ReadFile(charterPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tampered := strings.Replace(string(charterRaw), "change_note:", "typo_field: bad\nchange_note:", 1)
+	if err := os.WriteFile(charterPath, []byte(tampered), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	code, jsonOut, _ := runCLI(t, teamDir, "--today", "2026-12-03", "check", "--format", "json")
+	if code != 1 {
+		t.Fatalf("expected exit 1 for unknown field, got %d", code)
+	}
+	var report struct {
+		Diagnostics []struct {
+			Code string `json:"code"`
+			File string `json:"file"`
+			Line int    `json:"line"`
+			Col  int    `json:"col"`
+		} `json:"diagnostics"`
+	}
+	if err := json.Unmarshal([]byte(jsonOut), &report); err != nil {
+		t.Fatalf("check --format json invalid JSON: %v\n%s", err, jsonOut)
+	}
+	foundTypo := false
+	for _, d := range report.Diagnostics {
+		if d.Code == "WS-SCHEMA-007" && d.File == "00-charter.md" && d.Line == 6 && d.Col == 1 {
+			foundTypo = true
+			break
+		}
+	}
+	if !foundTypo {
+		t.Fatalf("expected WS-SCHEMA-007 at 00-charter.md:6:1 in diagnostics, got %+v", report.Diagnostics)
 	}
 }

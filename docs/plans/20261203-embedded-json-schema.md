@@ -2,7 +2,7 @@
 title: wsctl 内置 JSON Schema 校验引擎与导出改造计划
 summary: 将 8 类核心实体的单文件字段结构收口至内置 Draft 2020-12 JSON Schema（go:embed），运行时注入 .ws.yaml 动态枚举并保留 yaml.Node 行列号与裸日期校验，同时新增 wsctl schema 导出子命令
 doc_type: plan
-plan_status: active
+plan_status: completed
 created: 2026-12-03
 updated: 2026-12-03
 based_on:
@@ -195,3 +195,16 @@ internal/
 1. **第三方依赖放宽**：允许 `go.mod` 新增纯 Go 库 `github.com/santhosh-tekuri/jsonschema/v6`（从 2 个直接依赖变为 3 个），换取 100% 标准 Draft 2020-12 兼容性。
 2. **未知字段严格度（`WS-SCHEMA-007`）**：默认设为 `ERROR`（即 `additionalProperties: false` 直接阻断拼错或未声明字段），并在 Phase 2 前先对真实团队仓做一次全量字段审计，确认不误伤存量合法字段。
 3. **`person` 纳入范围**：`team/people/<id>.yaml` 虽然不是 Markdown frontmatter，但同样走 YAML 映射校验，本计划将其一并纳入 8 份内置 Schema 统一治理。
+
+---
+
+## 七 验收实测记录（2026-12-03）
+
+| 验收层级 | 实测命令 / 范围 | 实测结果 | 状态 |
+|---|---|---|---|
+| **L1 单元测试与契约门禁** | `make test`（`go test -count=1 -race ./...`） | 全部包（含 `internal/schema` 单测与 `contract_test.go` 防漂移校验、`internal/loader`、`e2e`）全通过，0 竞态 | 通过 |
+| **L2 & L4 黑盒验收** | `go test -v -count=1 ./e2e/...` | `TestL2BlackBoxWriteLoops`、`TestL4HeterogeneousAndFaultInjection`、`TestL2AndL4SchemaCommandAndStrictFields`（含 `team` 脚手架、`wsctl schema` 导出/回退/仓外拦截、`WS-SCHEMA-007` 精准行列定位）全通过 | 通过 |
+| **L3 真实工作区全量对拍** | `make parity`（13 组命令对拍 `data-platform-workspace`） | 13 组全部 `PASS`（35 人员、5 方向、6 里程碑、4 项目、8 决策/ADR、13 活跃事项、4 图源、5 参考原文、2 归档；0 ERROR，14 导出文件与 BOM CSV 一致） | 通过 |
+| **L5 性能与跨平台交付** | 10 次 `wsctl check` 计时、`--format json \| jq`、`--verbose`、`make build-all` | 首次 `53.9 ms`、中位 `50.9 ms`、最大 `60.6 ms`（均 `< 100ms`）；`--verbose` 报告 `md_files=84 total=46.125ms`；`linux/amd64` (`4.7M`)、`darwin/arm64` (`4.6M`)、`windows/amd64` (`4.9M`) 零 CGo 构建全通过 | 通过 |
+
+全部 Phase 1 至 Phase 3 交付物与 L1 至 L5 验收门禁已收口完成，本计划原地冻结留痕。
