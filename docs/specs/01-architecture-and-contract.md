@@ -1,8 +1,8 @@
 ---
 title: wsctl 架构设计与契约规范
-summary: 定义 wsctl 的定位边界、.ws.yaml 配置契约（Schema v1）、WS-* 校验规则码、Go 四层包架构与 CLI 命令契约
+summary: 定义 wsctl 的定位边界、.ws.yaml 配置契约（Schema v1，含标准 Layer 插件装配）、WS-* 校验规则码、Core 与内置 Layer 包边界及 CLI 命令契约
 doc_type: spec
-updated: 2026-12-03
+updated: 2026-12-12
 ---
 
 # wsctl 架构设计与契约规范
@@ -17,16 +17,16 @@ updated: 2026-12-03
 
 `wsctl` 用于替代原 `data-platform-workspace` 仓库内 2,456 行单文件 Python 脚本 `tools/ws.py`，将工作区校验、实时视图投影与本地事项管理升级为独立维护的 Go CLI 工具，达成四个目标：
 
-1. **可维护与可调试**：拆分加载、校验、渲染、变更四层职责，消除全局可变状态与无类型 `dict` 魔术字段，提供精确到 `file:line:col` 的错误定位与 `--format json` 机器可读输出。
-2. **一类工作区通用复用**：通过仓库根目录 `.ws.yaml` 开关模块与配置枚举字典，同时支撑“团队多方向规划仓”与“单一项目工作区”，不改代码即可适配异质仓库。
+1. **可维护与可调试**：拆分配置、Schema、标准 Layer、加载、校验、渲染、变更职责，消除全局可变状态与无类型 `dict` 魔术字段，提供精确到 `file:line:col` 的错误定位与 `--format json` 机器可读输出。
+2. **多形态仓库通用复用**：通过仓库根目录 `.ws.yaml` 装配内置标准 Layer 插件（如 `specs`、`adr`、`runbooks`、`plans`、`archive`）或开关管理模块与枚举字典，同时支撑“团队多方向规划仓”、“单一项目工作区”与“工程代码仓文档治理”，不改代码即可适配异质仓库。
 3. **契约防漂移**：通过 `schema_version` 与 `min_cli_version` 双重门禁，避免独立分发二进制后出现 CLI 与工作区 Schema 版本不匹配。
 4. **单二进制极简交付**：仅依赖 Go 标准库与三个成熟纯 Go 第三方库（`cobra`、`yaml.v3`、`jsonschema/v6`），零 CGo 静态编译，跨 Linux / macOS / Windows 一致运行。
 
 ### 1.2 非目标（明确边界）
 
-1. **不做任意 Schema DSL**：不允许用户在 `.ws.yaml` 中自定义任意实体模型、字段类型公式或自定义视图模板语言；工作区遵循一套固定精简的领域模型，通过模块开关裁剪能力。
+1. **不做任意 Schema DSL 与运行时外部插件**：不允许用户在 `.ws.yaml` 中自定义任意实体模型、字段类型公式、自定义视图模板语言，也不加载进程外/动态插件（Go plugin、WASM 或外部钩子脚本）；仓库遵循内置统一的领域模型与标准 Layer 契约，通过装配与开关裁剪能力（详见 [ADR-0002](../adr/0002-builtin-layer-plugin-architecture.md)）。
 2. **不引入数据库或常驻守护进程**：纯文本文件（Markdown + YAML）是唯一事实源，CLI 为无状态瞬时执行。
-3. **不接管研发细任务排期与代码 CI**：`issues` 仅追踪管理级跨周重点事项，不替代任务管理系统或 Git 流水线。
+3. **不接管研发细任务排期与特定仓库构建 CI**：`issues` 仅追踪管理级跨周重点事项；特定代码仓的构建补丁/锁文件校验（如 `patches/*.patch`、`pnpm-lock.yaml` 哈希校验）由各仓自身脚本负责，不纳入 `wsctl` 核心。
 4. **不保留旧顶层布尔 flag**：统一收口为 Cobra 子命令树（如 `wsctl check`、`wsctl index`），不再兼容 `ws.py` 时期的 `--check`、`--index`、`--status` 等顶层互斥 flag。
 
 ---
@@ -43,34 +43,39 @@ updated: 2026-12-03
 
 `.ws.yaml` 顶层必须声明版本契约：
 
-- `schema_version`（必填整数）：当前唯一支持值为 `1`。遇到大于或不支持的值时，直接报 `WS-CFG-001` 并退出（退出码 `2`），拒绝继续执行校验或写操作。
-- `min_cli_version`（必填语义化版本字符串，如 `"0.1.0"`）：当前 `wsctl` 二进制版本低于该值时，报 `WS-CFG-002` 提示升级 CLI 并退出（退出码 `2`）；开发期未注入版本标签的 `dev` 构建允许通过 `--allow-dev` 或构建默认规则处理，但正式发布版本必须严格校验。
+- `schema_version`（必填整数）：当前唯一支持值为 `1`。`layers:` 装配机制作为 `schema_version: 1` 的向后兼容扩展引入。遇到大于或不支持的值时，直接报 `WS-CFG-001` 并退出（退出码 `2`），拒绝继续执行校验或写操作。
+- `min_cli_version`（必填语义化版本字符串，如 `"0.1.0"`；使用 `layers:` 能力的仓库须设为 `"0.2.0"` 或更高）：当前 `wsctl` 二进制版本低于该值时，报 `WS-CFG-002` 提示升级 CLI 并退出（退出码 `2`）；开发期未注入版本标签的 `dev` 构建允许通过 `--allow-dev` 或构建默认规则处理，但正式发布版本必须严格校验。
 
 ### 2.3 内置状态机与外置配置的分层原则
 
 划分哪些枚举留在 Go 代码、哪些放进 `.ws.yaml`，遵循公理“本质属性先于样例特征”：
 
 1. **代码内置（本质状态机）**：直接决定“算不算活跃、是否触发告警、能否被引用”的状态枚举固化在代码中，不可通过 `.ws.yaml` 改名或扩展语义：
-   - `doc_status`：`active | draft | superseded | archived`（活动页可省略，默认 `active`）
+   - `doc_status`（知识仓文档）：`active | draft | superseded | archived`（活动页可省略，默认 `active`）
+   - `repo_doc_status`（代码仓 Layer `status` 字段）：`active | draft | archived`（`specs`/`runbooks` 可省略，默认 `active`；`archive` 必填 `archived`）
+   - `plan_status`（阶段施工计划）：`proposed | active | completed | superseded | dropped`（其中 `active` 参与上游契约漂移检测，`completed`/`superseded`/`dropped` 为收口冻结态）
    - `lifecycle`：`active | paused | retired | draft`
    - `decision_status`：`proposed | accepted | superseded | rejected`
    - `issue_status`：`open | in_progress | waiting | blocked | done | dropped`（其中 `done`、`dropped` 为收口态，其余为活跃态）
    - `issue_priority`：`P0 | P1 | P2`（排序权重 `0 < 1 < 2`）
    - `people_status`：`active | transitioning | inactive`
-2. **外置配置（`.ws.yaml` 场景特征）**：随团队组织、业务方向和文档约定变化的目录结构、阈值、列表与展示词典全部放进 `.ws.yaml`：
+2. **外置配置（`.ws.yaml` 场景特征）**：随团队组织、业务方向和文档约定变化的目录结构、装配层清单、阈值、列表与展示词典全部放进 `.ws.yaml`：
    - `workspace`：`name`（工作区显示名）、`root_scope`（根级作用域标识，如 `team` 或 `project`）、`root_scope_label`（显示标签，如 `团队级` 或 `项目级`）。
-   - `modules`：8 个可选模块的布尔开关（`archive`、`references`、`decisions`、`issues`、`team`、`portfolio`、`projects`、`diagrams`）。`docs`（基础文档与门禁）常驻开启，不可关闭。
+   - `layers`（可选有序列表）：声明当前仓库装配的内置标准 Layer 插件清单，每项支持 `id`（必填，如 `specs`、`adr`、`runbooks`、`plans`、`archive`）、`path`（可选，覆盖默认挂载目录）、`title`（可选，覆盖投影标题）。配置顺序即 `wsctl index` 展示顺序。未配置 `layers` 时完全沿用存量 `modules` 知识工作区路径。
+   - `modules`：8 个可选管理模块的布尔开关（`archive`、`references`、`decisions`、`issues`、`team`、`portfolio`、`projects`、`diagrams`）。存量知识工作区下 `docs`（基础治理文档与门禁）常驻开启；配置了 `layers` 的仓库可按需叠加非冲突传统模块（如 `issues`、`diagrams`）。
    - `rules`：
-     - `line_limit`（默认 `150`）：活动文档行数告警阈值。
+     - `require_changelog`（可选布尔）：是否强制检查文末变更记录表。省略时：配置了 `layers` 默认 `false`，传统 `modules` 仓默认 `true`。
+     - `line_limit`（可选整数）：活动文档行数告警阈值；`0` 表示关闭行数限制。省略时：配置了 `layers` 默认 `0`，传统 `modules` 仓默认 `150`。
      - `ref_max_kb`（默认 `500`）：参考原文单文件体积告警阈值。
      - `diagram_max_kb`（默认 `500`）：矢量图源单文件体积告警阈值。
      - `people_stale_days`（默认 `180`）：人员条目未更新告警天数。
      - `issue_active_warn_limit`（默认 `40`）：全仓活跃重点事项告警上限。
      - `changelog_heading`（默认 `"## 变更记录"`）：普通文档变更记录章节标题。
      - `tombstone_prefix`（默认 `"> 本页已"`）：归档页正文首行墓碑前缀。
-     - `no_frontmatter_globs`：允许省略 frontmatter 的入口/索引 Markdown 路径 glob 列表。
-     - `forbid_manual_index_globs`：禁止手写 `## 当前文档` 清单的目录说明页 glob 列表。
-   - `governance`：`required_docs`（必须存在的治理页路径列表）、`scan_dirs`（纳入治理文档扫描的目录列表，如 `["docs"]`）、`index_order`（`wsctl index` 中治理页排序表）。
+     - `no_frontmatter_globs`：允许省略 frontmatter 的入口/索引 Markdown 路径 glob 列表。配置了 `layers` 时，各已挂载 Layer 目录下的 `README.md` 自动豁免 frontmatter。
+     - `forbid_manual_index_globs`：禁止手写文档总表的目录说明页 glob 列表。
+     - `forbid_manual_index_headings`（可选字符串列表）：在命中 `forbid_manual_index_globs` 的文件中额外禁止的标题行列表；传统仓默认包含 `"## 当前文档"`。
+   - `governance`：`required_docs`（必须存在的治理/入口页路径列表；在 `layers` 仓中作为必备存在性、链接与路径巡检入口，不再强制套用知识仓 `doc` Schema）、`extra_docs`（可选，除 `required_docs` 外需纳入链接与本机绝对路径巡检的仓级 `.md` 路径列表）、`docs_root`（可选，受控分层文档父目录，配置了 `layers` 且存在 `docs/<subpath>` 挂载时默认 `"docs"`，设 `""` 关闭父目录孤立 `.md` 检查）、`scan_dirs`（传统知识仓纳入治理文档扫描的目录列表，如 `["docs"]`）、`index_order`（`wsctl index` 中治理页排序表）。
    - `portfolio`：`blocks`（有序方向 ID 列表，替代旧版硬编码 `BLOCK_ORDER`）。
    - `weekly`：`progress_heading_pattern`（从方向 `status.md` 抽取进展条目的二级标题正则，默认 `^## 一 当前进展`）、`header_note`（周报底稿顶部可选提示语，避免将特定方向名称硬编码进二进制）。
    - `enums`：
@@ -83,7 +88,27 @@ updated: 2026-12-03
      - `project_types`、`project_status` 与 `project_closed`：客户项目类型、阶段及收口态子集。
      - `source_types`：参考原文 `{id, label}` 列表。
 
-### 2.4 模块依赖与降级矩阵
+### 2.4 模块依赖、标准 Layer 插件契约与冲突矩阵
+
+#### A. 标准 Layer 插件（`layers:`）契约
+
+`wsctl` 在编译期内置 5 个标准文档 Layer 插件（详见 [ADR-0002](../adr/0002-builtin-layer-plugin-architecture.md)）。每个 Layer 声明自身默认挂载目录、生命周期角色（`active | record | historical`）、内置 Schema、单层不变量与专属子命令：
+
+| Layer ID | 默认 `path` | 角色 `role` | 内置 Schema | 扫描与命名规则 | 专属子命令 |
+|---|---|---|---|---|---|
+| `specs` | `docs/specs` | `active` | `repo-doc`（`doc_type: spec`） | 递归扫描 `**/*.md`（排除 `README.md`） | 无（归口 `index specs` / `status`） |
+| `adr` | `docs/adr` | `record` | `repo-adr`（`doc_type: adr`） | 扁平一层，强制 `NNNN-<slug>.md`（4 位数字 + 全小写短横线） | `wsctl adr`（与 `wsctl decisions` 互通） |
+| `runbooks` | `docs/runbooks` | `active` | `repo-doc`（`doc_type: runbook`） | 递归扫描 `**/*.md`（排除 `README.md`） | 无（归口 `index runbooks` / `status`） |
+| `plans` | `docs/plans` | `record` | `repo-plan`（`doc_type: plan`） | 扁平一层，强制 `YYYYMMDD-<slug>.md`（8 位日期 + 全小写短横线） | `wsctl plans [--all]` |
+| `archive` | `docs/archive` | `historical` | `repo-archive`（`doc_type: archive`） | 递归扫描 `**/*.md`（排除 `README.md`） | 无（归口 `index archive` / `status`） |
+
+**`layers:` 配置校验与模块组合规则（冲突直接报 `WS-CFG-005`，退出码 `2`）：**
+
+1. `layers[].id` 必须属于编译期注册表；未知 Layer ID 或重复声明同一 Layer ID 均报 `WS-CFG-005`。
+2. 任意两个已挂载 Layer 的规范化 `path` 不可相同，也不可互为父子目录（防止归属歧义），违例报 `WS-CFG-005`。
+3. 语义重叠拦截：挂载 `adr` Layer 时禁止同时设置 `modules.decisions: true`；挂载 `archive` Layer 时禁止同时设置 `modules.archive: true`；`layers:` 仓允许按需叠加非冲突模块（如 `modules.issues: true`、`modules.diagrams: true`），但禁止叠加依赖知识仓全仓治理假设的 `portfolio`、`projects`、`team`、`references`（违例报 `WS-CFG-005`）。
+
+#### B. 传统管理模块（`modules:`）依赖与降级矩阵
 
 配置加载阶段强制检查模块间依赖与降级语义：
 
@@ -259,31 +284,77 @@ enums:
     - { id: external_spec, label: 外部规范 }
 ```
 
+#### 示例 C：工程代码仓标准分层装配（3 层至 5 层按需裁剪）
+
+```yaml
+schema_version: 1
+min_cli_version: "0.2.0"
+
+workspace:
+  name: 示例工程代码仓
+
+layers:
+  - id: specs        # 默认 path: docs/specs
+  - id: adr          # 默认 path: docs/adr
+  - id: runbooks     # 默认 path: docs/runbooks（3 层仓直接删掉此项与 archive）
+  - id: plans        # 默认 path: docs/plans
+  - id: archive      # 默认 path: docs/archive
+
+rules:
+  require_changelog: false
+  line_limit: 0
+  forbid_manual_index_globs:
+    - "docs/README.md"
+    - "docs/adr/README.md"
+
+governance:
+  docs_root: "docs"
+  required_docs:
+    - "AGENTS.md"
+    - "README.md"
+    - "docs/README.md"
+    - "docs/adr/README.md"
+    - "docs/specs/00-architecture.md"
+```
+
 ---
 
 ## 三 实体模型与校验规则体系
 
 ### 3.1 核心实体与路径映射
 
-| 实体 | 路径模式 | 归属模块 | 关键约束摘要 |
+| 实体 | 路径模式 | 归属模块 / Layer | 关键约束摘要 |
 |---|---|---|---|
-| 治理与通用文档 | `governance.required_docs` 与 `governance.scan_dirs/**/*.md` | `docs` | 必填 `title`/`summary`/`updated`/`next_review`/`change_note`；可选 `doc_status`；禁写 `status`/`review_by` |
+| 治理与通用文档 | `governance.required_docs` 与 `governance.scan_dirs/**/*.md` | `docs`（知识仓） | 必填 `title`/`summary`/`updated`/`next_review`/`change_note`；可选 `doc_status`；禁写 `status`/`review_by` |
 | 方向现状页 | `portfolio/<block>/status.md` | `portfolio` | 必填 `block`/`name`/`owner`/`lifecycle`/`stage`/`health`/`focus`/`updated`/`next_review`/`change_note`/`milestones`；同目录须有 `README.md` 与 `overview.md` |
 | 方向子文档 | `portfolio/<block>/{overview,product/*,design/*}.md` | `portfolio` | 分类为 综述 / 产品 / 研发结论；除项目 `README.md` 外必填 `summary` |
 | 客户项目页 | `portfolio/<block>/projects/<proj>/README.md` | `projects` | 必填 `project`/`direction`/`type`/`project_status`/`owners`/`due`/`due_note`；`due` 允许 `null` |
-| 决策与 ADR | `decisions/NNNN-*.md` 或 `portfolio/<block>/design/adr/NNNN-*.md` | `decisions` | 必填 4 位字符串 `id`、`title`、`summary`、`decision_status`、`date`、`scope`、`supersedes`、`superseded_by`；不设 `next_review`；双向取代链互指 |
-| 归档页 | `archive/**/*.md` | `archive` | `doc_status` 限 `superseded \| archived`；必填 `title`/`archived_on`/`reason`；`superseded` 必填活动页 `superseded_by`；正文首行须为墓碑前缀 |
+| 决策与 ADR（知识仓） | `decisions/NNNN-*.md` 或 `portfolio/<block>/design/adr/NNNN-*.md` | `decisions` | 必填 4 位字符串 `id`、`title`、`summary`、`decision_status`、`date`、`scope`、`supersedes`、`superseded_by`；不设 `next_review`；双向取代链互指 |
+| 归档页（知识仓） | `archive/**/*.md` | `archive`（模块） | `doc_status` 限 `superseded \| archived`；必填 `title`/`archived_on`/`reason`；`superseded` 必填活动页 `superseded_by`；正文首行须为墓碑前缀 |
 | 参考原文快照 | `references/<scope>/YYYY-MM-DD-*.md` | `references` | 仅允许 `.md`；只读冻结，不设 `next_review`、不查变更记录、不限 150 行；文件名前缀与 `source_date` 一致；超 `ref_max_kb` 告警 |
 | 人员条目 | `team/people/<id>.yaml` | `team` | `id` 与文件名一致且全仓唯一、`name` 全仓唯一；`blocks` 与 `former_blocks` 不可重叠；非 `scope: team` 且非 `inactive` 须填 `blocks`；超 `people_stale_days` 告警 |
 | 可视化图源 | `portfolio/<block>/design/diagrams/*`（或根 `design/diagrams/*`） | `diagrams` | 仅允许 `.drawio`/`.excalidraw`/`.svg` 且为 UTF-8 纯文本；`.drawio` 须含 `<mxGraphModel`；`.excalidraw` 须合法 JSON；禁止过程版本后缀 |
 | 重点事项 | `issues/ISS-NNNNN.md` | `issues` | 扁平存放；不设 `next_review`、不限 150 行；以倒序 `## 进展日志` 替代 `## 变更记录`；活跃项必填 `next_check`；`participants` 不可重复或包含 `owner` |
+| 标准契约与手册（`repo-doc`） | `<specs.path>/**/*.md`、`<runbooks.path>/**/*.md` | `specs` / `runbooks` Layer | 必填 `title`/`summary`/`doc_type`/`updated`；可选 `status`（`active \| draft \| archived`，省略默认 `active`）与 `based_on`；`doc_type` 须与层一致（`spec` / `runbook`）；免 `next_review`、`change_note`、行限与变更表 |
+| 标准代码仓 ADR（`repo-adr`） | `<adr.path>/NNNN-<slug>.md` | `adr` Layer | 必填 4 位引号字符串 `id`、`title`、`summary`、`doc_type: adr`、`decision_status`、`date`、`supersedes`、`superseded_by`；可选 `based_on`；禁写 `next_review`；文件名 `NNNN-<slug>.md` 且双向取代链互指 |
+| 标准施工计划（`repo-plan`） | `<plans.path>/YYYYMMDD-<slug>.md` | `plans` Layer | 必填 `title`/`summary`/`doc_type: plan`/`plan_status`/`created`/`updated`；可选 `based_on`；文件名 `YYYYMMDD-<slug>.md`；校验 `updated >= created`；`active` 态参与契约漂移检测 |
+| 标准归档页（`repo-archive`） | `<archive.path>/**/*.md` | `archive` Layer | 必填 `title`/`summary`/`doc_type: archive`/`status: archived`/`updated`；可选 `based_on`；只读留痕，禁止被 `active` 角色层链接 |
 
 ### 3.2 关键校验语义细节（与 `ws.py` 对齐且禁止劣化）
 
 1. **裸 ISO 日期强校验**：YAML `yaml.Node` 中日期标量必须解析为无引号的 ISO 日期（`node.Style == 0` 且符合 `YYYY-MM-DD`）。诸如 `updated: "2026-12-02"` 或 `updated: '2026-12-02'` 虽然在通用 YAML 中合法，但违反仓库 Schema 约定，必须报 `WS-DATE-002` ERROR。
-2. **链接检查跳过代码块**：扫描 Markdown 链接前必须先剥离 fenced code block（` ```...``` `）；跳过 `http://`、`https://`、`mailto:` 与纯页内锚点 `#...`；禁止跳出仓库根目录；活动页禁止指向 `archive/` 下内容页（仅豁免 `archive/INDEX.md`、`archive/README.md`）。
-3. **变更记录检查**：排除 fenced code block 后检查存在 `rules.changelog_heading`（默认 `## 变更记录`），表头前 3 列必须为 `["日期", "变更", "依据"]`，至少 1 条数据行，日期严格按倒序排列，且首行日期必须等于 frontmatter 中的 `updated`。豁免范围：归档页不强制更新但当前仍按活动页外范围处理规则（具体按 `references/` 非 `README.md` 与 `issues/ISS-NNNNN.md` 跳过变更记录检查，`archive/` 在 `ws.py` 中对归档页是否查变更记录需注意：现行 `ws.py` `check_all_changelogs` 仅跳过了 `references/` 与 `is_issue_file`，归档页在归档时保留历史变更记录；Go 实现保持一致，若有冲突在 M1 对拍确认）。
+2. **链接检查跳过代码块与行内代码**：扫描 Markdown 链接前必须先剥离 fenced code block（` ```...``` `）；在 `layers` 仓中同步剥离行内代码（`` `...` ``）并对目标路径做 URL 解码与可选链接标题剥离；跳过 `http://`、`https://`、`mailto:` 与纯页内锚点 `#...`；禁止跳出仓库根目录；归档隔离按角色执行：传统仓所有非 `archive/` 活动页禁止链接 `archive/` 内容页（豁免 `archive/INDEX.md`、`archive/README.md`），`layers` 仓所有 `role: active` 层（如 `specs`、`runbooks`）禁止链接 `role: historical` 层（如 `archive`）内容页（允许链接目录入口如 `archive/` 与 `archive/README.md`；`record` 角色层如已收口 `plans` 允许历史追溯引用）。
+3. **变更记录检查**：仅在 `rules.require_changelog` 为 `true` 时执行。排除 fenced code block 后检查存在 `rules.changelog_heading`（默认 `## 变更记录`），表头前 3 列必须为 `["日期", "变更", "依据"]`，至少 1 条数据行，日期严格按倒序排列，且首行日期必须等于 frontmatter 中的 `updated`。豁免范围：`references/` 非 `README.md` 与 `issues/ISS-NNNNN.md` 跳过变更记录检查。
 4. **图源更新时间计算优先级**：`diagram_updated_date` 按三级回退计算：先判断工作区存在 `.git` 且该文件 `git status --porcelain -- <relpath>` 无未提交修改时，取 `git log -1 --format=%cs -- <relpath>`；否则对 `.drawio` 提取 `<mxfile ... modified="YYYY-MM-DD...">`；最后回退到文件 `mtime` 日期。
+5. **受控扫描边界与软链去重（`layers` 仓）**：配置了 `layers:` 时，不再全仓扫描所有 `.md`，受控文档集合精确收敛为：各已挂载 Layer 路径下的 `.md` + `governance.required_docs` + `governance.extra_docs` + 叠加传统模块目录（如 `issues/`），避免误伤 `packages/`、`demo/`、`testdata/`、`vendor/` 等代码或样例目录。若 `governance.docs_root` 非空（默认当存在 `docs/<subpath>` Layer 时为 `"docs"`），则扫描 `docs_root` 下未归属于任何已挂载 Layer 且不在 `no_frontmatter_globs` 中的孤立 `.md` 并报 `WS-SCHEMA-004`；非 `.md` 随附产物（如 `.html`、图片）自动放行但可作为有效链接目标。扫描与目录遍历时通过真实路径（`filepath.EvalSymlinks`）对符号链接去重并防止循环软链死循环（如 `CLAUDE.md -> AGENTS.md`）。
+6. **`based_on` 单向依赖 DAG 与活跃计划契约漂移**：
+   - 各 Layer 将文档的 `based_on`（仓根相对路径列表）与 `updated`（ADR 取 `date`）统一暴露给 Core。
+   - Core 校验每条 `based_on` 不得跳出仓根且目标文件必须存在；`role != historical` 文档的 `based_on` 不得指向 `historical` 层内容页；全图执行 DFS 环检，发现循环依赖报 `WS-LINK-004`（ERROR）。
+   - 对 `plans` 层中 `plan_status: active` 的文档，若其 `based_on` 任一上游文档的 `updated`（ADR 为 `date`）严格晚于该计划的 `updated`，报 `WS-DRIFT-001`（WARN），并在 `wsctl status` 与 `wsctl plans` 中醒目标注。
+7. **全平台本机绝对路径拦截（`WS-PATH-001`）**：
+   - 在 `layers` 仓中，对受控文档（排除 `historical` 层）剥离 fenced code 后拦截 `/Users/<user>`、`/home/<user>`、`/mnt/<drive>/`、`~/<path>`、`/tmp/<path>`、`C:\Users\<user>`（要求紧跟真实路径段，自动放行 `<placeholder>` 占位符与规范文档中的裸前缀如 `/Users/`）。传统无 `layers` 仓保持既有正则与扫描语义以确保 L3 零回归。
+8. **禁止手写索引表检测（`WS-PATH-002`）**：
+   - 对命中 `rules.forbid_manual_index_globs` 的说明页（如 `docs/README.md`、`docs/adr/README.md`）：传统仓保持检查 `## 当前文档`（及可选 `forbid_manual_index_headings`）；配置了 `layers:` 时，剥离 fenced code 与行内代码后，凡在 Markdown 表格行（以 `|` 开头）中直接出现指向任意已挂载 Layer 下非 `README.md` 文档文件的相对链接即报 `WS-PATH-002`（仍允许在分层说明表中链接目录入口如 `[specs/](specs/)` 或 `README.md`），同时叠加检查 `forbid_manual_index_headings`。
 
 ### 3.3 `WS-*` 结构化规则码表
 
@@ -291,17 +362,19 @@ enums:
 
 | 规则族 | 代表规则码 | 级别 | 触发条件 |
 |---|---|---|---|
-| `WS-CFG` | `WS-CFG-000` ~ `004` | ERROR | 找不到 `.ws.yaml`、未知 `schema_version`、`min_cli_version` 不满足、模块依赖冲突（如 `projects` 开启但 `portfolio` 关闭）、调用未启用模块命令 |
+| `WS-CFG` | `WS-CFG-000` ~ `005` | ERROR | 找不到 `.ws.yaml`、未知 `schema_version`、`min_cli_version` 不满足、模块依赖冲突（`003`）、调用未启用模块或未挂载 Layer 命令（`004`）、未知/重复 Layer 或路径重叠或与传统模块语义冲突（`005`） |
 | `WS-FM` | `WS-FM-001` ~ `003` | ERROR | 缺少 frontmatter、YAML 语法错误、frontmatter 非映射结构 |
 | `WS-DATE` | `WS-DATE-001` ~ `004` | ERROR | 缺日期字段、日期带引号（非裸 ISO）、日期格式非法、`next_review < updated` 或 `updated < created` |
-| `WS-SCHEMA` | `WS-SCHEMA-001` ~ `007` | ERROR | 必填字段缺失、使用了已废弃字段（`status` / `review_by`）、枚举值或格式非法、未纳入分类体系的孤立 `.md` 文件、人员或方向引用不存在、出现 Schema 未声明的多余字段（`additionalProperties: false`） |
+| `WS-SCHEMA` | `WS-SCHEMA-001` ~ `007` | ERROR | 必填字段缺失、使用了已废弃字段（`status` / `review_by`）、枚举值或 `doc_type` 或格式非法、未纳入分类体系的孤立 `.md` 文件、人员或方向引用不存在、出现 Schema 未声明的多余字段（`additionalProperties: false`） |
 | `WS-REF` | `WS-REF-001` ~ `005` | ERROR / WARN | `references/` 含非 `.md` 文件（E）、目录层级或 `scope` 不匹配（E）、文件名前缀日期与 `source_date` 不一致（E）、体积超 `ref_max_kb`（W） |
-| `WS-LINK` | `WS-LINK-001` ~ `004` | ERROR | Markdown 断链、链接跳出仓库边界、活动页链接指向归档页、关联字段（`related`/`profile`）指向不存在或归档路径 |
-| `WS-CHANGELOG` | `WS-CHANGELOG-001` ~ `004` | ERROR | 缺少 `## 变更记录`、表头不规范或无数据行、日期非倒序、首行日期与 `updated` 不一致 |
-| `WS-PATH` | `WS-PATH-001` ~ `002` | ERROR | 活动文档正文出现仓外绝对路径（如 home 目录、波浪线用户目录或系统临时目录前缀）（E）；禁止的索引说明页出现手写 `## 当前文档`（E） |
-| `WS-LIMIT` | `WS-LIMIT-001` ~ `005` | WARN | 活动文档超 `line_limit` 行、页面已过 `next_review`、里程碑已过截止日未收口、客户项目已过截止日未收口、人员超 `people_stale_days` 未更新 |
-| `WS-ADR` | `WS-ADR-001` ~ `004` | ERROR | 编号与文件名不一致、`scope` 与路径不一致、设了 `next_review`、`supersedes`/`superseded_by` 双向链断裂 |
-| `WS-ARCHIVE` | `WS-ARCHIVE-001` ~ `003` | ERROR | `doc_status` 非归档值、`superseded` 缺有效活动页 `superseded_by`、正文首行缺少墓碑引用块 |
+| `WS-LINK` | `WS-LINK-001` ~ `004` | ERROR | Markdown 断链（`001`）、链接跳出仓库边界（`002`）、活动/现行层链接指向归档页（`003`）、关联字段（`related`/`profile`/`based_on`）目标不存在/指向归档页/存在循环依赖（`004`） |
+| `WS-CHANGELOG` | `WS-CHANGELOG-001` ~ `004` | ERROR | 缺少 `## 变更记录`、表头不规范或无数据行、日期非倒序、首行日期与 `updated` 不一致（受 `rules.require_changelog` 控制） |
+| `WS-PATH` | `WS-PATH-001` ~ `002` | ERROR | 非归档文档正文出现本机绝对路径（`001`）；禁止手写索引页出现手写总表（表格内直链受控文档或命中禁止标题，`002`） |
+| `WS-LIMIT` | `WS-LIMIT-001` ~ `005` | WARN | 活动文档超 `line_limit` 行（`line_limit > 0` 时启用）、页面已过 `next_review`、里程碑已过截止日未收口、客户项目已过截止日未收口、人员超 `people_stale_days` 未更新 |
+| `WS-ADR` | `WS-ADR-001` ~ `004` | ERROR | 编号与文件名不一致或不符合 `NNNN-<slug>.md`、`scope` 与路径不一致、设了 `next_review`、`supersedes`/`superseded_by` 双向链断裂 |
+| `WS-PLAN` | `WS-PLAN-001` | ERROR | `plans` Layer 下文件名不符合 `YYYYMMDD-<slug>.md`（全小写短横线） |
+| `WS-DRIFT` | `WS-DRIFT-001` | WARN | `plan_status: active` 计划的 `based_on` 上游文档 `updated`（ADR 取 `date`）晚于该计划 `updated` |
+| `WS-ARCHIVE` | `WS-ARCHIVE-001` ~ `003` | ERROR | `doc_status` 非归档值、`superseded` 缺有效活动页 `superseded_by`、正文首行缺少墓碑引用块（知识仓 `archive` 模块） |
 | `WS-DIAG` | `WS-DIAG-001` ~ `005` | ERROR / WARN | 禁止扩展名（E）、过程后缀命名（E）、非 UTF-8 或压缩 `.drawio` / 非法 JSON `.excalidraw` / 非法 `.svg`（E）、体积超 `diagram_max_kb`（W） |
 | `WS-ISSUE` | `WS-ISSUE-001` ~ `007` | ERROR / WARN | 非法文件名或目录下混入杂项（E）、缺 `## 进展日志` 或日期非倒序（E）、日志最新日期晚于 `updated`（E）、活跃项缺 `next_check`（E）、`due`/`next_check` 逾期或阻塞缺 `waiting_on` 或活跃超上限（W） |
 | `WS-EXPORT` | `WS-EXPORT-001` ~ `002` | ERROR | `--out` 或 `--csv` 目标位于仓库内部（E）、`export --check` 与已生成静态文件不一致（E） |
@@ -320,17 +393,18 @@ wsctl/
 ├── cmd/wsctl/
 │   └── main.go                  # 极薄入口，调用 cli.Execute() 并转换退出码
 ├── internal/
-│   ├── config/                  # .ws.yaml 向上寻根、解析、模块依赖与版本门禁
+│   ├── config/                  # .ws.yaml 向上寻根、解析、layers/modules 冲突校验与版本门禁
 │   ├── diag/                    # Diagnostic 结构体、Collector、text/json 格式化
 │   ├── frontmatter/             # 基于 yaml.Node 的解析、行列号定位、裸日期判定、保序写回
-│   ├── schema/                  # //go:embed 内置 Draft 2020-12 JSON Schema、动态枚举注入与 YAML AST 桥接校验
-│   ├── model/                   # 强类型领域结构体（Workspace, Person, Block, DocPage, Decision, Issue, ...）
-│   ├── loader/                  # 分实体加载与单文件字段校验（只读磁盘，写入 Collector）
-│   ├── validator/               # 跨文件门禁（未分类文件、链接、变更记录、路径、行数、ADR 双向链）
-│   ├── renderer/                # 纯函数投影（Markdown/CSV/JSON 视图渲染 + 仓外链接绝对化与导出）
+│   ├── schema/                  # //go:embed 内置 Draft 2020-12 JSON Schema（8 知识仓 + 4 Layer）、动态枚举注入与 YAML AST 桥接校验
+│   ├── model/                   # 强类型领域结构体（Workspace, LayerDoc, DriftNotice, Person, Block, DocPage, Decision, Issue, ...）
+│   ├── layer/                   # 编译期内置标准 Layer 插件接口、Registry 与 5 个标准 Layer 实现（specs/adr/runbooks/plans/archive）
+│   ├── loader/                  # 驱动已挂载 Layer 与传统模块分实体加载、单文件字段校验（只读磁盘，写入 Collector）
+│   ├── validator/               # Core 跨层与跨文件门禁（孤立文件、链接与归档隔离、based_on DAG 与契约漂移、变更记录、路径、手写索引表、行数）
+│   ├── renderer/                # 纯函数投影（Markdown/CSV/JSON 视图渲染、Layer 区块拼接与仓外导出）
 │   ├── mutate/                  # 写操作层（issue new / issue log + 内存回跑校验 + 原子写盘）
-│   ├── scaffold/                # //go:embed 模板，实现 wsctl init --preset team|project
-│   └── cli/                     # Cobra 命令树装配、全局 flags 解析、模块启用检查
+│   ├── scaffold/                # //go:embed 模板，实现 wsctl init --preset team|project|repo
+│   └── cli/                     # Cobra 命令树装配、全局 flags 解析、模块与 Layer 启用检查
 ├── scripts/                     # 验收辅助脚本（如与旧 ws.py 的自动化对拍脚本）
 ├── docs/specs/                  # 架构契约与验收方案 Spec
 └── testdata/                    # 最小规则夹具与集成测试场景目录
@@ -342,8 +416,9 @@ wsctl/
 flowchart LR
     CLI["cli (命令装配)"] --> CFG["config (.ws.yaml)"]
     CLI --> SCH["schema (内置 JSON Schema)"]
+    CLI --> LAY["layer (内置标准 Layer 插件)"]
     CLI --> LDR["loader (解析建库)"]
-    CLI --> VAL["validator (跨文件校验)"]
+    CLI --> VAL["validator (Core 跨层校验)"]
     CLI --> RND["renderer (纯函数投影)"]
     CLI --> MUT["mutate (原子写操作)"]
     CLI --> SCF["scaffold (初始化骨架)"]
@@ -352,17 +427,26 @@ flowchart LR
     SCH --> FM["frontmatter (yaml.Node AST)"]
     SCH --> DIAG["diag (诊断收集)"]
 
+    LAY --> CFG
+    LAY --> FM
+    LAY --> SCH
+    LAY --> MOD["model (领域结构体)"]
+    LAY --> DIAG
+
     LDR --> CFG
     LDR --> FM
     LDR --> SCH
-    LDR --> MOD["model (领域结构体)"]
+    LDR --> LAY
+    LDR --> MOD
     LDR --> DIAG
 
     VAL --> CFG
+    VAL --> LAY
     VAL --> MOD
     VAL --> DIAG
 
     RND --> CFG
+    RND --> LAY
     RND --> MOD
     RND --> DIAG
 
@@ -375,9 +459,10 @@ flowchart LR
 
 关键架构纪律：
 
-1. **零全局可变状态**：`diag.Collector` 由命令入口创建后显式传入 `loader`、`validator`、`mutate`；`renderer` 仅接收只读 `*model.Workspace` 与配置/诊断快照，禁止任何包级 `var errors []string`。
-2. **解析层与位置保真**：`internal/frontmatter` 封装 `yaml.Node` 遍历器，提供 `FieldPos(key)` 返回精确 `Line`、`Column`，提供 `DecodeBareDate(node)` 校验标量必须为未加引号的合法 `YYYY-MM-DD`。
-3. **写操作原子性与写前自检**：`internal/mutate` 在写回 `issues/ISS-NNNNN.md` 时，构造有序 `yaml.Node`（字段固定顺序：`id`, `title`, `issue_status`, `priority`, `scope`, `project`, `owner`, `participants`, `waiting_on`, `created`, `updated`, `due`, `next_check`, `done_when`, `related`；空可选字段省略，绝不输出 YAML alias），拼装正文并在内存复用 `loader` 解析校验确认 0 ERROR 后，通过同目录临时文件 + `os.Rename` 原子落盘。
+1. **零全局可变状态**：`diag.Collector` 由命令入口创建后显式传入 `layer`、`loader`、`validator`、`mutate`；`renderer` 仅接收只读 `*model.Workspace` 与配置/诊断快照，禁止任何包级 `var errors []string`。编译期 `layer.Registry` 仅暴露不可变只读元信息与无状态插件实例。
+2. **Core 与 Layer 严格正交**：不同 Layer 实现之间禁止互相导入或直接读取他层目录；各 Layer 仅通过标准化 `model.LayerDoc` 元数据（路径、层 ID、角色、状态、更新日期、`based_on`）向 Core 上报，跨层链接、归档隔离、`based_on` DAG 环检与契约漂移统一由 `validator` 执行。
+3. **解析层与位置保真**：`internal/frontmatter` 封装 `yaml.Node` 遍历器，提供 `FieldPos(key)` 返回精确 `Line`、`Column`，提供 `DecodeBareDate(node)` 校验标量必须为未加引号的合法 `YYYY-MM-DD`。
+4. **写操作原子性与写前自检**：`internal/mutate` 在写回 `issues/ISS-NNNNN.md` 时，构造有序 `yaml.Node`（字段固定顺序：`id`, `title`, `issue_status`, `priority`, `scope`, `project`, `owner`, `participants`, `waiting_on`, `created`, `updated`, `due`, `next_check`, `done_when`, `related`；空可选字段省略，绝不输出 YAML alias），拼装正文并在内存复用 `loader` 解析校验确认 0 ERROR 后，通过同目录临时文件 + `os.Rename` 原子落盘。
 
 ### 4.3 `mutate` 状态流转不变量（`issue new` / `issue log`）
 
@@ -407,31 +492,28 @@ flowchart LR
 
 ### 5.2 子命令清单
 
-| 命令 | 依赖模块 | 核心行为与专属标志 |
+| 命令 | 依赖模块 / Layer | 核心行为与专属标志 |
 |---|---|---|
-| `wsctl check` | `docs` | 全仓源数据与跨文件门禁校验；支持 `--format text\|json` 与 `--strict` |
-| `wsctl index [block]` | `docs` | 输出全仓文件地图；传 `[block]` 时需开启 `portfolio`，输出单方向文件地图 |
-| `wsctl status` | `docs` | 输出内容状态、活跃事项摘要、最近变更、草稿清单、复核排期与人员概览 |
+| `wsctl check` | 常驻 | 全仓源数据与跨层/跨文件门禁校验（只读）；支持 `--format text\|json` 与 `--strict`；文本与 JSON 摘要自动按已装配 `layers`/`modules` 输出统计 |
+| `wsctl index [target]` | 常驻 | 输出全仓文件地图；传统仓传 `[block]`（需开启 `portfolio`）过滤单方向，`layers` 仓传 `[layer]`（如 `specs`/`adr`/`runbooks`/`plans`/`archive`）过滤单层 |
+| `wsctl status` | 常驻 | 传统仓输出内容状态、活跃事项、草稿、复核排期与人员概览；`layers` 仓输出活跃/提议计划、契约漂移告警（`WS-DRIFT-001`）、草稿文档、未定稿 ADR（`proposed`）、各层统计与最近更新 |
 | `wsctl overview` | `portfolio` | 输出多方向总览表 |
 | `wsctl milestones` | `portfolio` | 按截止日合并排序输出方向里程碑与客户节点日历 |
 | `wsctl engagements` | `projects` | 输出跨方向客户项目总表 |
 | `wsctl team [--csv <仓外路径>]` | `team` | 输出人员视图；传 `--csv` 时导出带 UTF-8 BOM 的人员表到仓外路径 |
-| `wsctl decisions` | `decisions` | 输出根级决策与方向 ADR 总索引 |
-| `wsctl weekly-draft` | `docs` | 汇总各方向现状、项目跟进、近 7 天重点事项日志与当前告警，输出周报底稿 |
-| `wsctl export --out <仓外目录> [--check]` | `docs` | 将各视图 Markdown 与 `roster.csv` 导出至仓外目录并把仓内相对链接转为 `file://`；加 `--check` 时执行一致性比对而不写盘 |
-| `wsctl issue list` | `issues` | 列出重点事项；支持 `--all`、`--scope`、`--owner`、`--member`、`--status` |
-| `wsctl issue by-member` | `issues` | 按团队成员汇总主责与参与事项；支持 `--all` |
-| `wsctl issue show <id>` | `issues` | 查看单条事项详情与顶部跟进人摘要 |
-| `wsctl issue new` | `issues` | 新建事项并自动分配 `ISS-NNNNN` 编号；支持 `--title`/`--scope`/`--owner`/`--participants`/`--done-when`/`--priority`/`--status`/`--project`/`--waiting-on`/`--due`/`--next-check`/`--related`/`--bg`/`--log` |
-| `wsctl issue log <id> <msg>` | `issues` | 追加进展日志并可选同步更新状态、优先级、范围、人员、截止/跟进日与关联文档 |
-| `wsctl init [--preset team\|project]` | 无 | 在目标目录生成 `.ws.yaml` 模板与最小合法工作区目录骨架 |
-| `wsctl schema [entity]` | 无 | 列出内置实体 Schema、输出结合当前 `.ws.yaml` 动态枚举的 Draft 2020-12 JSON Schema（或 `--format md`、`--raw`）、或通过 `--all --out <仓外目录>` 批量导出 |
+| `wsctl decisions` / `wsctl adr` | `decisions` 模块 或 `adr` Layer | 输出决策与 ADR 总索引（编号、状态、日期、标题、取代关系、摘要）；`wsctl adr` 为同效入口，在两类仓中互通 |
+| `wsctl plans [--all]` | `plans` Layer | 列出施工计划清单；默认展示 `active` 与 `proposed` 计划并标注上游契约漂移，`--all` 展示含收口冻结态在内的全部计划 |
+| `wsctl weekly-draft` | 传统知识仓（非纯 `layers` 仓） | 汇总各方向现状、项目跟进、近 7 天重点事项日志与当前告警，输出周报底稿 |
+| `wsctl export --out <仓外目录> [--check]` | 常驻 | 将已启用模块/Layer 对应的视图 Markdown（及 `roster.csv`）导出至仓外目录并把仓内相对链接转为 `file://`；`layers` 仓导出 `INDEX.md`、`STATUS.md` 及（若挂载 `adr`）`docs/adr/INDEX.md`；加 `--check` 执行一致性比对而不写盘 |
+| `wsctl issue <list\|by-member\|show\|new\|log>` | `issues` | 查询、创建与追加本地重点事项（`issues/ISS-NNNNN.md`）；传统仓与叠加了 `issues` 的 `layers` 仓均可使用 |
+| `wsctl init [--preset team\|project\|repo]` | 无 | 在目标目录生成 `.ws.yaml` 模板与最小合法工作区/代码仓目录骨架（`preset` 仅为初始化脚手架，运行时不作为模式分支依据） |
+| `wsctl schema [entity]` | 无 | 列出全部 12 份内置实体 Schema（8 份知识仓 + 4 份代码仓 Layer）、输出结合 `.ws.yaml` 动态枚举的 Draft 2020-12 JSON Schema（或 `--format md`、`--raw`）、或通过 `--all --out <仓外目录>` 批量导出 |
 | `wsctl version` | 无 | 输出二进制版本号、Git Commit 与支持的 `schema_version` |
 
-### 5.3 退出码与模块禁用契约
+### 5.3 退出码与模块/Layer 禁用契约
 
 - **`0`**：执行成功，且无 `ERROR`（非 `--strict` 模式下允许存在 `WARN`）。
 - **`1`**：校验或导出比对发现至少一条 `ERROR`，或在 `--strict` 模式下存在至少一条 `WARN`。
-- **`2`**：命令行参数错误、找不到 `.ws.yaml`、`.ws.yaml` 解析或版本门禁失败、调用当前工作区未启用的模块命令、目标路径违反仓外写入安全边界、或文件系统读写异常。
+- **`2`**：命令行参数错误、找不到 `.ws.yaml`、`.ws.yaml` 解析/版本门禁/Layer 配置冲突失败、调用当前仓库未启用模块或未挂载 Layer 的专属命令、目标路径违反仓外写入安全边界、或文件系统读写异常。
 
-当用户调用未开启模块的专属命令（例如在 `team: false` 的工作区运行 `wsctl team`，或在 `projects: false` 时运行 `wsctl engagements`）时，CLI 必须立即返回退出码 `2` 并输出明确的引导信息，说明需在 `.ws.yaml` 中开启对应模块，禁止输出空表格误导用户。
+当用户调用未开启模块或未挂载 Layer 的专属命令（例如在 `team: false` 的工作区运行 `wsctl team`，在未挂载 `plans` Layer 的仓库运行 `wsctl plans`，或在未挂载 `adr` 且 `decisions: false` 时运行 `wsctl adr`）时，CLI 必须立即返回退出码 `2`（`WS-CFG-004`）并输出明确的引导信息，说明需在 `.ws.yaml` 中开启对应模块或挂载对应 Layer，禁止输出空表格误导用户。

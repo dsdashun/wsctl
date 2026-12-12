@@ -24,17 +24,17 @@
 ## 三 工程不变量（硬约束）
 
 1. **Spec-Anchored 锚定式演进（杜绝一次性 Spec + 配套 ADR 留痕）**：本仓采用 **Spec-Anchored** 而非一次性 Spec-First 模式。Spec 不是开发前写完就扔的启动文档；一旦立下，必须对它的全生命周期负责。每次迭代凡涉及以下任一变更，必须在**同一次提交**内同步更新 `docs/specs/` 对应持久契约（含 frontmatter `updated` 日期），涉及命令树、阶段状态或工程不变量时同步更新 `README.md` 与 `AGENTS.md`，禁止“先改代码、以后再补文档”：
-   - `.ws.yaml` 配置字段、默认值或模块依赖矩阵
+   - `.ws.yaml` 配置字段、默认值、内置标准 Layer 契约或模块依赖/冲突矩阵
    - 实体 Frontmatter / YAML 字段 Schema、内置状态机枚举或校验规则码（`WS-*`）
    - CLI 子命令、参数标志、输出格式或退出码
-   - Go 包边界、数据流方向或第三方运行时依赖
+   - Go 包边界、Core 与 Layer 职责划分、数据流方向或第三方运行时依赖
    - L1 至 L5 验收矩阵、差异白名单或质量门槛
-   - **ADR 同步留痕**：凡对 [docs/specs/01-architecture-and-contract.md](docs/specs/01-architecture-and-contract.md) 做出架构级或契约级变更（包边界、核心引擎、第三方依赖、`.ws.yaml` 破坏性变更、校验严格度或安全边界调整），必须在同一次提交中在 `docs/adr/` 新增或更新对应 ADR 并在 [docs/adr/README.md](docs/adr/README.md) 登记索引，确保演进脉络可追溯。
-2. **四层单向依赖**：严格维持 `config -> schema -> loader -> validator -> renderer / mutate` 单向数据流。禁止反向依赖，禁止引入包级可变全局状态（严禁全局 `errors`/`warnings` 切片）。
+   - **ADR 同步留痕**：凡对 [docs/specs/01-architecture-and-contract.md](docs/specs/01-architecture-and-contract.md) 做出架构级或契约级变更（包边界、核心引擎、标准 Layer 插件契约、第三方依赖、`.ws.yaml` 破坏性变更、校验严格度或安全边界调整），必须在同一次提交中在 `docs/adr/` 新增或更新对应 ADR 并在 [docs/adr/README.md](docs/adr/README.md) 登记索引，确保演进脉络可追溯。
+2. **Core 与 Layer 正交单向依赖**：严格维持 `config -> schema -> layer -> loader -> validator -> renderer / mutate` 单向数据流。禁止反向依赖，禁止不同 Layer 实现之间互相导入或直接读取他层目录（跨层链接、归档隔离、`based_on` DAG 与契约漂移统一由 Core `validator` 基于标准化元数据执行），禁止引入包级可变全局状态（严禁全局 `errors`/`warnings` 切片，编译期 `layer.Registry` 仅暴露只读元信息与无状态插件实例）。
 3. **YAML AST 保真度**：Frontmatter 解析与写回统一通过 `internal/frontmatter` 基于 `yaml.Node` 实现，必须保留精确 `Line`/`Column` 定位，严格区分裸 ISO 日期与带引号字符串，写回时保持键序、裸日期与无 alias。
 4. **最小外部依赖**：第三方运行时依赖收敛为 `github.com/spf13/cobra`、`gopkg.in/yaml.v3` 与 `github.com/santhosh-tekuri/jsonschema/v6`，其余优先使用 Go 标准库。
 5. **原子写与安全边界**：写操作（`issue new` / `issue log` / `export` / `init`）必须先校验目标路径合法性（如导出目录严禁落在仓库内），写盘前在内存中完成 Schema 校验，通过临时文件写入后原子替换。
-6. **通用性与禁止硬编码**：禁止将特定团队名称、特定方向列表（如固定业务线 ID）或特定客户项目名称写死在 Go 代码中；所有业务特征枚举与开关必须从 `.ws.yaml` 读取。
+6. **通用性与禁止硬编码**：禁止将特定团队名称、特定方向列表（如固定业务线 ID）、特定客户项目名称或特定代码仓构建校验（如 `patches/*.patch`、`pnpm-lock.yaml` 哈希检查）写死在 Go 代码中；所有业务特征枚举、Layer 装配清单、挂载路径覆写与开关必须从 `.ws.yaml` 读取。禁止把运行时外部动态插件或用户自定义 Schema DSL 引入核心引擎。
 
 ## 四 开发、验证与提交纪律
 
