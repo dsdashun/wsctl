@@ -6,13 +6,15 @@
 
 ## 文档索引
 
+本仓文档由根目录 [.ws.yaml](.ws.yaml) 装配 `specs`、`adr`、`plans` 三层自举治理；运行 `wsctl index`、`wsctl status`、`wsctl adr`、`wsctl plans` 实时查看全仓索引、ADR 与活跃计划，运行 `wsctl check --strict`（或 `make check-docs`）执行文档门禁。
+
 | 文档 | 类别 | 用途 |
 |---|---|---|
 | [AGENTS.md](AGENTS.md) | 入口契约 | 本仓 Coding Agent 必读顺序、文档分层引用约定与工程不变量 |
 | [docs/specs/01-architecture-and-contract.md](docs/specs/01-architecture-and-contract.md) | 持久契约 | 架构设计、`.ws.yaml` 契约（Schema v1）、`WS-*` 规则码、Go 包边界与 CLI 契约 |
 | [docs/specs/02-acceptance-spec.md](docs/specs/02-acceptance-spec.md) | 持久契约 | 五层验收金字塔、全量对拍规范、异质仓用例与性能/可调试性门槛 |
-| [docs/adr/README.md](docs/adr/README.md) | 架构决策 | 架构演进决策记录（ADR）规范与历史决策索引 |
-| [docs/plans/](docs/plans/) | 阶段计划 | 按日期归档的一次性阶段施工计划（按需查阅，收口后冻结留痕） |
+| [docs/adr/README.md](docs/adr/README.md) | 架构决策 | 架构演进决策记录（ADR）规范与触发条件（实时索引运行 `wsctl adr`） |
+| [docs/plans/](docs/plans/) | 阶段计划 | 按日期归档的一次性阶段施工计划（实时清单运行 `wsctl plans --all`） |
 
 ## 命令树
 

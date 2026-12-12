@@ -2,7 +2,7 @@ VERSION ?= 0.2.0
 COMMIT  ?= $(shell git rev-parse --short HEAD 2>/dev/null || echo local)
 LDFLAGS := -s -w -X github.com/dsdashun/wsctl/internal/cli.Version=$(VERSION) -X github.com/dsdashun/wsctl/internal/cli.Commit=$(COMMIT)
 
-.PHONY: build install test parity build-all clean
+.PHONY: build install test check-docs parity build-all clean
 
 build:
 	CGO_ENABLED=0 go build -ldflags "$(LDFLAGS)" -o wsctl ./cmd/wsctl
@@ -12,6 +12,9 @@ install:
 
 test:
 	go test -count=1 -race ./...
+
+check-docs: build
+	./wsctl check --strict
 
 parity: build
 	python3 scripts/parity_check.py --wsctl ./wsctl --repo ../data-platform-workspace --today 2026-12-02

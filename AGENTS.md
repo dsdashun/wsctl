@@ -9,7 +9,7 @@
 | 1 | [README.md](README.md) | 仓库定位、当前阶段与规划命令全貌 |
 | 2 | [docs/specs/01-architecture-and-contract.md](docs/specs/01-architecture-and-contract.md) | `.ws.yaml` 契约、内置状态机与外置枚举边界、`WS-*` 规则码、Go 包边界与 CLI 契约 |
 | 3 | [docs/specs/02-acceptance-spec.md](docs/specs/02-acceptance-spec.md) | 长期验收标准：五层验收金字塔、全量对拍规范、差异白名单与质量门槛 |
-| 4 | [docs/adr/README.md](docs/adr/README.md) | 架构决策记录（ADR）规范、触发条件与演进决策索引 |
+| 4 | [docs/adr/README.md](docs/adr/README.md) | 架构决策记录（ADR）规范与触发条件（实时决策索引运行 `wsctl adr`） |
 
 ## 二 文档分层与引用机制
 
@@ -29,7 +29,7 @@
    - CLI 子命令、参数标志、输出格式或退出码
    - Go 包边界、Core 与 Layer 职责划分、数据流方向或第三方运行时依赖
    - L1 至 L5 验收矩阵、差异白名单或质量门槛
-   - **ADR 同步留痕**：凡对 [docs/specs/01-architecture-and-contract.md](docs/specs/01-architecture-and-contract.md) 做出架构级或契约级变更（包边界、核心引擎、标准 Layer 插件契约、第三方依赖、`.ws.yaml` 破坏性变更、校验严格度或安全边界调整），必须在同一次提交中在 `docs/adr/` 新增或更新对应 ADR 并在 [docs/adr/README.md](docs/adr/README.md) 登记索引，确保演进脉络可追溯。
+   - **ADR 同步留痕**：凡对 [docs/specs/01-architecture-and-contract.md](docs/specs/01-architecture-and-contract.md) 做出架构级或契约级变更（包边界、核心引擎、标准 Layer 插件契约、第三方依赖、`.ws.yaml` 破坏性变更、校验严格度或安全边界调整），必须在同一次提交中在 `docs/adr/` 新增或更新对应 ADR（索引由 `wsctl adr` 实时投影，禁止在 `docs/adr/README.md` 手写索引表），确保演进脉络可追溯。
 2. **Core 与 Layer 正交单向依赖**：严格维持 `config -> schema -> layer -> loader -> validator -> renderer / mutate` 单向数据流。禁止反向依赖，禁止不同 Layer 实现之间互相导入或直接读取他层目录（跨层链接、归档隔离、`based_on` DAG 与契约漂移统一由 Core `validator` 基于标准化元数据执行），禁止引入包级可变全局状态（严禁全局 `errors`/`warnings` 切片，编译期 `layer.Registry` 仅暴露只读元信息与无状态插件实例）。
 3. **YAML AST 保真度**：Frontmatter 解析与写回统一通过 `internal/frontmatter` 基于 `yaml.Node` 实现，必须保留精确 `Line`/`Column` 定位，严格区分裸 ISO 日期与带引号字符串，写回时保持键序、裸日期与无 alias。
 4. **最小外部依赖**：第三方运行时依赖收敛为 `github.com/spf13/cobra`、`gopkg.in/yaml.v3` 与 `github.com/santhosh-tekuri/jsonschema/v6`，其余优先使用 Go 标准库。
@@ -39,7 +39,7 @@
 ## 四 开发、验证与提交纪律
 
 - **TDD 开发节奏与 RED 硬判据**：默认采用 TDD 节奏开发，按“定接口与类型契约（配最小桩实现 stub）→ 写测试并运行确认 RED → 写实现转 GREEN → 重构”推进。**编译不通过（如类型未定义、方法或函数签名缺失/不匹配）不算 RED；只有测试代码正常编译通过且运行后因断言失败退出，才算有效 RED。** 严禁在接口尚未定义清楚时抢跑写无法编译的测试。
-- 每次代码改动后必须运行 `go test -race ./...`，并按 [docs/specs/02-acceptance-spec.md](docs/specs/02-acceptance-spec.md) 与当前施工计划要求执行黑盒集成测试与真实工作区对拍。
-- **提交前 Spec-Anchored 与 ADR 一致性门禁**：每次 `git commit` 前必须对照改动文件逐项核对 [docs/specs/01-architecture-and-contract.md](docs/specs/01-architecture-and-contract.md)、[docs/specs/02-acceptance-spec.md](docs/specs/02-acceptance-spec.md)、[docs/adr/README.md](docs/adr/README.md)、[README.md](README.md) 与当前活跃计划的 `updated` 日期和条款；若实现已偏离 Spec、或发生了架构/契约变更却未同步补记 ADR，视作阻塞缺陷，不得提交。
+- 每次代码或文档改动后必须运行 `go test -race ./...` 与 `wsctl check --strict`（或 `make check-docs`），并按 [docs/specs/02-acceptance-spec.md](docs/specs/02-acceptance-spec.md) 与当前施工计划要求执行黑盒集成测试与真实工作区对拍。
+- **提交前 Spec-Anchored 与 ADR 一致性门禁**：每次 `git commit` 前必须运行 `wsctl check --strict` 确认 0 ERROR / 0 WARN，并对照改动文件逐项核对 [docs/specs/01-architecture-and-contract.md](docs/specs/01-architecture-and-contract.md)、[docs/specs/02-acceptance-spec.md](docs/specs/02-acceptance-spec.md)、[README.md](README.md) 与当前活跃计划的 `updated` 日期和条款；若实现已偏离 Spec、或发生了架构/契约变更却未同步补记 ADR，视作阻塞缺陷，不得提交。
 - 只用显式路径暂存（`git add <具体文件>`），禁止 `git add -A`。
-- 仓库内文档一律使用仓库相对路径，禁止出现本机绝对路径、波浪线用户路径或系统临时目录路径。
+- 仓库内文档一律使用仓库相对路径，禁止出现实名本机绝对路径（`/Users/<user>`、`/home/<user>`、`/mnt/<drive>/`、`C:\Users\<user>`）。
