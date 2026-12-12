@@ -68,8 +68,7 @@ func CheckLinks(cfg *config.Config, ws *model.Workspace, allMD []string, col *di
 	}
 }
 
-func maskInlineCode(line string) string {
-	spans := regexp.MustCompile("`+[^`]*`+")
+func maskInlineCode(line string, spans *regexp.Regexp) string {
 	return spans.ReplaceAllStringFunc(line, func(span string) string { return strings.Repeat(" ", len(span)) })
 }
 
@@ -97,6 +96,8 @@ func checkLayerLinks(cfg *config.Config, files []string, col *diag.Collector) {
 	if err != nil {
 		return
 	}
+	spans := regexp.MustCompile("`+[^`]*`+")
+	layerLinkRe := regexp.MustCompile(`\[[^\]]*\]\(([^)]+)\)`)
 	for _, rel := range files {
 		raw, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(rel)))
 		if err != nil {
@@ -104,8 +105,8 @@ func checkLayerLinks(cfg *config.Config, files []string, col *diag.Collector) {
 		}
 		source := layerID(cfg, rel)
 		for i, line := range stripFencedCodeLines(string(raw)) {
-			line = maskInlineCode(line)
-			for _, match := range mdLinkRe.FindAllStringSubmatchIndex(line, -1) {
+			line = maskInlineCode(line, spans)
+			for _, match := range layerLinkRe.FindAllStringSubmatchIndex(line, -1) {
 				target := linkTarget(line[match[2]:match[3]])
 				if target == "" {
 					continue

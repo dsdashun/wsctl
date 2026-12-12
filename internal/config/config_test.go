@@ -186,3 +186,29 @@ func TestLayerConfiguration(t *testing.T) {
 		})
 	}
 }
+
+func TestExplicitLayerRuleOverrides(t *testing.T) {
+	for _, tc := range []struct {
+		name, body string
+		limit      int
+		changelog  bool
+	}{
+		{"knowledge defaults", "", 150, true},
+		{"knowledge overrides", "rules: {line_limit: 0, require_changelog: false}\n", 0, false},
+		{"repo overrides", "layers: [{id: specs}]\nrules: {line_limit: 25, require_changelog: true}\n", 25, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			root := t.TempDir()
+			if err := os.WriteFile(filepath.Join(root, ".ws.yaml"), []byte("schema_version: 1\nmin_cli_version: 0.2.0\ngovernance: {docs_root: ''}\n"+tc.body), 0600); err != nil {
+				t.Fatal(err)
+			}
+			cfg, err := Load(root, "0.2.0")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if cfg.LineLimit() != tc.limit || cfg.RequireChangelog() != tc.changelog || cfg.DocsRoot() != "" {
+				t.Fatalf("unexpected overrides: %+v", cfg)
+			}
+		})
+	}
+}

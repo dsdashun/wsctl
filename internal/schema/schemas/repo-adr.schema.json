@@ -19,25 +19,28 @@
       "type": "string",
       "minLength": 1,
       "pattern": "\\S",
-      "description": "决策标题"
+      "description": "文档标题"
     },
     "summary": {
       "type": "string",
       "minLength": 1,
       "pattern": "\\S",
-      "description": "一句话概括决策结论与影响"
+      "description": "文档摘要"
     },
     "based_on": {
       "type": "array",
       "items": {
         "type": "string",
         "pattern": "\\S"
-      }
+      },
+      "description": "依赖的上游文档仓根相对路径"
     },
     "doc_type": {
       "enum": [
         "adr"
-      ]
+      ],
+      "type": "string",
+      "description": "标准 Layer 文档类型"
     },
     "id": {
       "type": "string",

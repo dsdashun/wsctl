@@ -47,3 +47,21 @@ func TestInitPresetsPassValidationCleanly(t *testing.T) {
 		})
 	}
 }
+
+func TestRepoInitPreservesExistingEntryPage(t *testing.T) {
+	target := t.TempDir()
+	entry := filepath.Join(target, "AGENTS.md")
+	const content = "# Existing governance\n"
+	if err := os.WriteFile(entry, []byte(content), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := Init(target, "repo", time.Now()); err == nil {
+		t.Fatal("init accepted an existing template destination")
+	}
+	if got, err := os.ReadFile(entry); err != nil || string(got) != content {
+		t.Fatalf("existing governance changed: %q, %v", got, err)
+	}
+	if _, err := os.Lstat(filepath.Join(target, ".ws.yaml")); !os.IsNotExist(err) {
+		t.Fatalf("unexpected manifest after conflict: %v", err)
+	}
+}

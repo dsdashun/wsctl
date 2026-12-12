@@ -44,6 +44,7 @@ func CheckAbsolutePaths(cfg *config.Config, allMD []string, col *diag.Collector)
 }
 
 func CheckNoManualIndexes(cfg *config.Config, allMD []string, col *diag.Collector) {
+	spans := regexp.MustCompile("`+[^`]*`+")
 	for _, rel := range allMD {
 		if !cfg.IsForbidManualIndex(rel) {
 			continue
@@ -67,7 +68,7 @@ func CheckNoManualIndexes(cfg *config.Config, allMD []string, col *diag.Collecto
 			if !cfg.HasLayers() || !strings.HasPrefix(strings.TrimSpace(ln), "|") {
 				continue
 			}
-			ln = maskInlineCode(ln)
+			ln = maskInlineCode(ln, spans)
 			for _, match := range mdLinkRe.FindAllStringSubmatchIndex(ln, -1) {
 				target := linkTarget(ln[match[2]:match[3]])
 				if target == "" || path.IsAbs(target) {

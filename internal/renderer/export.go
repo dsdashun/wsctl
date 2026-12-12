@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/dsdashun/wsctl/internal/config"
+	"github.com/dsdashun/wsctl/internal/filewrite"
 	"github.com/dsdashun/wsctl/internal/model"
 	"github.com/dsdashun/wsctl/internal/validator"
 )
@@ -39,10 +40,16 @@ func EnsureOutsideRepo(repoRoot, pathStr, flagName string) (string, error) {
 		rootAbs = realRoot
 	}
 	checkAbs := targetAbs
-	if realTarget, err := filepath.EvalSymlinks(targetAbs); err == nil {
-		checkAbs = realTarget
-	} else if parentReal, err := filepath.EvalSymlinks(filepath.Dir(targetAbs)); err == nil {
-		checkAbs = filepath.Join(parentReal, filepath.Base(targetAbs))
+	for candidate := targetAbs; ; candidate = filepath.Dir(candidate) {
+		resolved, err := filepath.EvalSymlinks(candidate)
+		if err == nil {
+			suffix, _ := filepath.Rel(candidate, targetAbs)
+			checkAbs = filepath.Join(resolved, suffix)
+			break
+		}
+		if !os.IsNotExist(err) || candidate == filepath.Dir(candidate) {
+			return "", &config.ConfigError{Code: "WS-EXPORT-001", Msg: "无法解析导出目标", Err: err}
+		}
 	}
 
 	rel, err := filepath.Rel(rootAbs, checkAbs)
@@ -155,6 +162,18 @@ func ExportAll(cfg *config.Config, ws *model.Workspace, outDir string, checkOnly
 	}
 	entries = append(entries, viewEntry{"STATUS.md", RenderStatus(cfg, ws), true})
 
+	var outRoot *os.Root
+	if !checkOnly {
+		if err := os.MkdirAll(outDir, 0755); err != nil {
+			return err
+		}
+		var err error
+		outRoot, err = os.OpenRoot(outDir)
+		if err != nil {
+			return err
+		}
+		defer outRoot.Close()
+	}
 	var mismatches []string
 	for _, ent := range entries {
 		body := ent.content
@@ -169,10 +188,10 @@ func ExportAll(cfg *config.Config, ws *model.Workspace, outDir string, checkOnly
 			}
 			continue
 		}
-		if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
+		if err := outRoot.MkdirAll(filepath.Dir(ent.rel), 0o755); err != nil {
 			return err
 		}
-		if err := os.WriteFile(target, []byte(body), 0o644); err != nil {
+		if err := filewrite.Atomic(outRoot, filepath.FromSlash(ent.rel), []byte(body)); err != nil {
 			return err
 		}
 	}

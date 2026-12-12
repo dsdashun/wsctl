@@ -18,16 +18,16 @@ func RenderList(format string) (string, error) {
 	case "", "md":
 		var b strings.Builder
 		b.WriteString("# 内置实体 Schema 清单\n\n")
-		b.WriteString("| 实体 ID | 适用路径 | 说明 |\n")
-		b.WriteString("|---|---|---|\n")
+		b.WriteString("| 实体 ID | 工作区形态 | 适用路径 | 说明 |\n")
+		b.WriteString("|---|---|---|---|\n")
 		for _, em := range entities {
-			fmt.Fprintf(&b, "| `%s` | `%s` | %s |\n", em.ID, em.PathPattern, em.Summary)
+			fmt.Fprintf(&b, "| `%s` | %s | `%s` | %s |\n", em.ID, entityMode(em.ID), em.PathPattern, em.Summary)
 		}
 		return b.String(), nil
 	case "text":
 		var b strings.Builder
 		for _, em := range entities {
-			fmt.Fprintf(&b, "%-14s %-42s %s\n", em.ID, em.PathPattern, em.Summary)
+			fmt.Fprintf(&b, "%-14s %s %-42s %s\n", em.ID, entityMode(em.ID), em.PathPattern, em.Summary)
 		}
 		return b.String(), nil
 	case "json":
@@ -42,6 +42,13 @@ func RenderList(format string) (string, error) {
 	default:
 		return "", fmt.Errorf("不支持的输出格式：%q", format)
 	}
+}
+
+func entityMode(id string) string {
+	if strings.HasPrefix(id, "repo-") {
+		return "标准 Layer"
+	}
+	return "知识工作区"
 }
 
 // RenderMarkdown renders a human-readable Markdown field table for entityID.

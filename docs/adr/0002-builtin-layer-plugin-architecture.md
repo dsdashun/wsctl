@@ -73,3 +73,7 @@ based_on:
 - **施工计划**：
   - [docs/plans/20261212-builtin-layer-plugin-architecture.md](../plans/20261212-builtin-layer-plugin-architecture.md)：分阶段 TDD 施工路线、文件改动清单与五层验收方案。
 - **第三方依赖与兼容性**：不新增任何第三方运行时依赖（保持 `cobra`、`yaml.v3`、`jsonschema/v6` 三个）；存量 `team`/`project` 工作区零配置变更、零行为回归。
+
+### 初始化与导出落盘
+
+代码仓预设可在已有目录运行。初始化先检查同名文件冲突，再写入模板，最后发布 `.ws.yaml`，以避免覆盖已有治理页或过早启用未写完的骨架。初始化与静态视图导出均使用受限目标目录下的同目录临时文件逐个原子替换，以限制符号链接越界并避免半写文件。

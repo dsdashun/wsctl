@@ -1,0 +1,12 @@
+schema_version: 1
+min_cli_version: "0.2.0"
+workspace:
+  name: wsctl
+layers:
+  - id: specs
+  - id: adr
+  - id: plans
+rules:
+  forbid_manual_index_globs: [docs/adr/README.md]
+governance:
+  required_docs: [README.md, AGENTS.md, docs/adr/README.md]

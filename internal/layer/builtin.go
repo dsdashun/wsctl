@@ -15,6 +15,7 @@ import (
 	"github.com/dsdashun/wsctl/internal/frontmatter"
 	"github.com/dsdashun/wsctl/internal/model"
 	"github.com/dsdashun/wsctl/internal/schema"
+	"gopkg.in/yaml.v3"
 )
 
 type builtin struct {
@@ -54,9 +55,14 @@ func (p builtin) Load(cfg *config.Config, mount config.LayerMount, schemas *sche
 	var docs []model.LayerDoc
 	var decisions []model.Decision
 	positions := make(map[string]*frontmatter.Document)
-	dir := filepath.Join(cfg.Root, filepath.FromSlash(mount.Path))
-	if _, err := os.Lstat(dir); os.IsNotExist(err) {
-		return docs, decisions
+	root, err := os.OpenRoot(cfg.Root)
+	if err != nil {
+		col.Errorf("WS-FM-002", mount.Path, 1, 1, "无法打开仓库：%v", err)
+		return nil, nil
+	}
+	defer root.Close()
+	if _, err := root.Lstat(filepath.FromSlash(mount.Path)); os.IsNotExist(err) {
+		return nil, nil
 	}
 	flat := p.role == model.LayerRecord
 	namePattern := regexp.MustCompile(`^([0-9]{4})-[a-z0-9]+(?:-[a-z0-9]+)*\.md$`)
@@ -65,28 +71,20 @@ func (p builtin) Load(cfg *config.Config, mount config.LayerMount, schemas *sche
 		namePattern = regexp.MustCompile(`^([0-9]{8})-[a-z0-9]+(?:-[a-z0-9]+)*\.md$`)
 		nameCode = "WS-PLAN-001"
 	}
-	err := filepath.WalkDir(dir, func(abs string, entry fs.DirEntry, err error) error {
+	err = fs.WalkDir(root.FS(), mount.Path, func(rel string, entry fs.DirEntry, err error) error {
 		if err != nil {
 			return err
 		}
 		if entry.IsDir() {
-			if flat && abs != dir {
-				return fs.SkipDir
-			}
 			return nil
 		}
 		if !entry.Type().IsRegular() || !strings.HasSuffix(entry.Name(), ".md") || entry.Name() == "README.md" {
 			return nil
 		}
-		rel, err := filepath.Rel(cfg.Root, abs)
-		if err != nil {
-			return err
-		}
-		rel = filepath.ToSlash(rel)
 		var number string
 		if flat {
 			parts := namePattern.FindStringSubmatch(entry.Name())
-			if parts == nil {
+			if parts == nil || path.Dir(rel) != mount.Path {
 				col.Error(nameCode, rel, 1, 1, "文件名不符合 "+p.docType+" Layer 命名规范")
 				return nil
 			}
@@ -98,18 +96,18 @@ func (p builtin) Load(cfg *config.Config, mount config.LayerMount, schemas *sche
 				}
 			}
 		}
-		raw, err := os.ReadFile(abs)
+		raw, err := root.ReadFile(filepath.FromSlash(rel))
 		if err != nil {
 			return err
 		}
 		fm, found, err := frontmatter.Split(string(raw))
 		if err != nil {
-			col.Errorf("WS-SCHEMA-001", rel, 1, 1, "无法解析 frontmatter：%v", err)
+			col.Errorf("WS-FM-002", rel, 1, 1, "无法解析 frontmatter：%v", err)
 			return nil
 		}
 		if !found {
 			if !cfg.IsNoFrontmatter(rel) {
-				col.Error("WS-SCHEMA-001", rel, 1, 1, "缺少 frontmatter")
+				col.Error("WS-FM-001", rel, 1, 1, "缺少 frontmatter")
 			}
 			return nil
 		}
@@ -144,13 +142,13 @@ func (p builtin) Load(cfg *config.Config, mount config.LayerMount, schemas *sche
 			doc.Status, _ = fm.String("decision_status")
 			id, _ := fm.String("id")
 			node, _ := fm.Node("id")
-			if id != number || node.Style == 0 {
+			if id != number || node.Style != yaml.SingleQuotedStyle && node.Style != yaml.DoubleQuotedStyle {
 				line, column := fm.FieldPos("id")
 				col.Errorf("WS-ADR-001", rel, line, column, "id 必须是与文件名前缀一致的带引号字符串 %q", number)
 			}
 			old, _, _ := fm.StringSlice("supersedes")
 			next, _ := fm.String("superseded_by")
-			decisions = append(decisions, model.Decision{ID: id, Title: doc.Title, Summary: doc.Summary, DecisionStatus: doc.Status, Date: doc.Updated, HasDate: true, Supersedes: old, SupersededBy: next, Path: rel, AbsPath: abs})
+			decisions = append(decisions, model.Decision{ID: id, Title: doc.Title, Summary: doc.Summary, DecisionStatus: doc.Status, Date: doc.Updated, HasDate: true, Supersedes: old, SupersededBy: next, Path: rel, AbsPath: filepath.Join(cfg.Root, filepath.FromSlash(rel))})
 			positions[rel] = fm
 		}
 		docs = append(docs, doc)
@@ -217,7 +215,11 @@ func (p builtin) RenderIndexSection(docs []model.LayerDoc, drifts []model.DriftN
 		return ""
 	}
 	var out strings.Builder
-	out.WriteString("| 文档 | 状态 | 日期 | 摘要 |\n|---|---|---|---|\n")
+	if p.docType == "adr" {
+		out.WriteString("| 编号 | 文档 | 状态 | 日期 | 摘要 |\n|---|---|---|---|---|\n")
+	} else {
+		out.WriteString("| 文档 | 状态 | 日期 | 摘要 |\n|---|---|---|---|\n")
+	}
 	for _, doc := range docs {
 		status := doc.Status
 		for _, drift := range drifts {
@@ -225,6 +227,10 @@ func (p builtin) RenderIndexSection(docs []model.LayerDoc, drifts []model.DriftN
 				status += "（契约漂移）"
 				break
 			}
+		}
+		if p.docType == "adr" {
+			id, _, _ := strings.Cut(path.Base(doc.Path), "-")
+			fmt.Fprintf(&out, "| %s ", id)
 		}
 		fmt.Fprintf(&out, "| [%s](%s) | %s | %s | %s |\n", doc.Title, doc.Path, status, doc.Updated.Format(time.DateOnly), strings.ReplaceAll(doc.Summary, "|", `\|`))
 	}

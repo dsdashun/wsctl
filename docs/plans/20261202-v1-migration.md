@@ -4,7 +4,7 @@ summary: 第一阶段从 tools/ws.py 迁移至 wsctl Go CLI 的 M1-M4 拆解、�
 doc_type: plan
 plan_status: active
 created: 2026-12-02
-updated: 2026-12-02
+updated: 2026-12-12
 based_on:
   - docs/specs/01-architecture-and-contract.md
   - docs/specs/02-acceptance-spec.md
@@ -98,3 +98,5 @@ based_on:
 | **L5 性能与构建** | 10 次 `wsctl check` 计时、`--format json \| jq`、`--verbose`、三错行列抽检、`make build-all` | 首次 `41.2 ms`、中位 `41.1 ms`（`ws.py` 中位 `151.4 ms`）；JSON 与 `--verbose` 正常；三平台零 CGo 编译产物体积 `3.7M` 至 `4.0M` | 通过 |
 
 当前已具备进入第五节第 1 步（`data-platform-workspace` 1 周双轨并行试跑）的全部技术前置条件，因此本计划保持 `plan_status: active`，暂不修改团队仓入口或移除 `tools/ws.py`。
+
+2026-12-12 复核：内置 Layer 插件扩展保留无 `layers:` 的知识仓装配行为，13 组对拍已通过。第五节的双轨试跑、切换与退役条件继续适用。

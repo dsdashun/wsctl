@@ -403,6 +403,7 @@ wsctl/
 │   ├── validator/               # Core 跨层与跨文件门禁（孤立文件、链接与归档隔离、based_on DAG 与契约漂移、变更记录、路径、手写索引表、行数）
 │   ├── renderer/                # 纯函数投影（Markdown/CSV/JSON 视图渲染、Layer 区块拼接与仓外导出）
 │   ├── mutate/                  # 写操作层（issue new / issue log + 内存回跑校验 + 原子写盘）
+│   ├── filewrite/               # 受目标目录限制的同目录临时文件与原子替换
 │   ├── scaffold/                # //go:embed 模板，实现 wsctl init --preset team|project|repo
 │   └── cli/                     # Cobra 命令树装配、全局 flags 解析、模块与 Layer 启用检查
 ├── scripts/                     # 验收辅助脚本（如与旧 ws.py 的自动化对拍脚本）
@@ -462,7 +463,7 @@ flowchart LR
 1. **零全局可变状态**：`diag.Collector` 由命令入口创建后显式传入 `layer`、`loader`、`validator`、`mutate`；`renderer` 仅接收只读 `*model.Workspace` 与配置/诊断快照，禁止任何包级 `var errors []string`。编译期 `layer.Registry` 仅暴露不可变只读元信息与无状态插件实例。
 2. **Core 与 Layer 严格正交**：不同 Layer 实现之间禁止互相导入或直接读取他层目录；各 Layer 仅通过标准化 `model.LayerDoc` 元数据（路径、层 ID、角色、状态、更新日期、`based_on`）向 Core 上报，跨层链接、归档隔离、`based_on` DAG 环检与契约漂移统一由 `validator` 执行。
 3. **解析层与位置保真**：`internal/frontmatter` 封装 `yaml.Node` 遍历器，提供 `FieldPos(key)` 返回精确 `Line`、`Column`，提供 `DecodeBareDate(node)` 校验标量必须为未加引号的合法 `YYYY-MM-DD`。
-4. **写操作原子性与写前自检**：`internal/mutate` 在写回 `issues/ISS-NNNNN.md` 时，构造有序 `yaml.Node`（字段固定顺序：`id`, `title`, `issue_status`, `priority`, `scope`, `project`, `owner`, `participants`, `waiting_on`, `created`, `updated`, `due`, `next_check`, `done_when`, `related`；空可选字段省略，绝不输出 YAML alias），拼装正文并在内存复用 `loader` 解析校验确认 0 ERROR 后，通过同目录临时文件 + `os.Rename` 原子落盘。
+4. **写操作原子性与写前自检**：`internal/mutate` 在写回 `issues/ISS-NNNNN.md` 时，构造有序 `yaml.Node`（字段固定顺序：`id`, `title`, `issue_status`, `priority`, `scope`, `project`, `owner`, `participants`, `waiting_on`, `created`, `updated`, `due`, `next_check`, `done_when`, `related`；空可选字段省略，绝不输出 YAML alias），拼装正文并在内存复用 `loader` 解析校验确认 0 ERROR 后，通过同目录临时文件 + `os.Rename` 原子落盘。 `init` 在写入前渲染模板并检查已有同名文件，发现冲突时退出码为 `2`。初始化最后发布 `.ws.yaml`。静态视图导出和初始化以受限目标目录内的同目录临时文件逐个原子替换。
 
 ### 4.3 `mutate` 状态流转不变量（`issue new` / `issue log`）
 

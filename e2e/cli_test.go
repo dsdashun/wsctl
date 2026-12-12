@@ -610,3 +610,66 @@ func TestRepoPresetBlackBox(t *testing.T) {
 		t.Fatal(got)
 	}
 }
+
+func TestLayerCombinationsAndFaults(t *testing.T) {
+	root := t.TempDir()
+	put := func(rel, body string) {
+		t.Helper()
+		file := filepath.Join(root, rel)
+		if err := os.MkdirAll(filepath.Dir(file), 0755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(file, []byte(body), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	run := func(want int, contains string, args ...string) {
+		t.Helper()
+		code, out, stderr := runCLI(t, root, append([]string{"--today", "2026-12-12"}, args...)...)
+		if code != want || !strings.Contains(out+stderr, contains) || strings.Contains(out+stderr, "panic:") {
+			t.Fatalf("%v: exit %d, stdout %q, stderr %q", args, code, out, stderr)
+		}
+	}
+	version := "schema_version: 1\nmin_cli_version: 0.2.0\n"
+	base := "---\ntitle: Example\nsummary: Example\nupdated: 2026-12-12\n"
+	put(".ws.yaml", version+"layers: [{id: specs}, {id: adr}, {id: plans}]\nmodules: {issues: true}\n")
+	put("docs/specs/example.md", base+"doc_type: spec\n---\n")
+	run(0, "校验通过", "check", "--strict")
+	run(0, "重点事项", "index")
+	run(0, "ISS-00001", "issue", "new", "--title", "Hybrid", "--scope", "team", "--owner", "example", "--done-when", "Complete")
+	run(0, "ISS-00001", "issue", "log", "1", "Completed", "--status", "done")
+	run(0, "暂无施工计划", "plans")
+	run(0, "校验通过", "check", "--strict")
+
+	opts := "layers: [{id: specs, path: architecture, title: Custom specs}, {id: adr, path: decisions-adr}, {id: archive, path: legacy}]\nrules: {forbid_manual_index_globs: [README.md]}\ngovernance: {required_docs: [README.md]}\n"
+	put(".ws.yaml", version+opts)
+	put("README.md", "| [Architecture](architecture/) |\n")
+	put("architecture/contract.md", base+"doc_type: spec\n---\n[Archive](../legacy/)\n")
+	put("legacy/old.md", base+"doc_type: archive\nstatus: archived\n---\n")
+	run(0, "Custom specs", "index", "specs")
+	run(0, "校验通过", "check", "--strict")
+	put("architecture/contract.md", base+"doc_type: spec\n---\n[Old](../legacy/old.md)\n")
+	run(1, "WS-LINK-003", "check")
+	put("architecture/contract.md", base+"doc_type: spec\n---\n")
+	put("README.md", "| [Spec](architecture/contract.md) |\n")
+	run(1, "WS-PATH-002", "check")
+	put("README.md", "# Entry\n")
+	if err := os.Symlink(".", filepath.Join(root, "architecture", "loop")); err != nil {
+		t.Logf("symlink unavailable: %v", err)
+	}
+	run(0, "校验通过", "check", "--strict")
+	put("architecture/contract.md", "---\ninvalid: [\n---\n")
+	run(1, "architecture/contract.md", "check")
+	for _, cfg := range []string{
+		"layers: [{id: unknown}]\n",
+		"layers: [{id: specs}, {id: specs}]\n",
+		"layers: [{id: specs}, {id: adr, path: docs/specs/nested}]\n",
+		"layers: [{id: adr}]\nmodules: {decisions: true}\n",
+		"layers: [{id: archive}]\nmodules: {archive: true}\n",
+	} {
+		put(".ws.yaml", version+cfg)
+		run(2, "WS-CFG-005", "check")
+	}
+	put(".ws.yaml", version+"layers: [\n")
+	run(2, "WS-CFG-000", "check")
+}
