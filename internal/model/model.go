@@ -174,45 +174,49 @@ type IssueLogEntry struct {
 }
 
 type Issue struct {
-	ID          string
-	Title       string
-	IssueStatus string
-	Priority    string
-	Scope       string
-	Project     string
-	Owner       string
+	ID           string
+	Title        string
+	IssueStatus  string
+	Priority     string
+	Scope        string
+	Project      string
+	Owner        string
 	Participants []string
-	WaitingOn   string
-	Created     time.Time
-	HasCreated  bool
-	Updated     time.Time
-	HasUpdated  bool
-	Due         *time.Time
-	NextCheck   *time.Time
-	DoneWhen    string
-	Related     []string
-	Path        string
-	AbsPath     string
-	Body        string
-	Logs        []IssueLogEntry
+	WaitingOn    string
+	Created      time.Time
+	HasCreated   bool
+	Updated      time.Time
+	HasUpdated   bool
+	Due          *time.Time
+	NextCheck    *time.Time
+	DoneWhen     string
+	Related      []string
+	Path         string
+	AbsPath      string
+	Body         string
+	Logs         []IssueLogEntry
 }
 
 type SummaryCounts struct {
-	People         int `json:"people"`
-	Blocks         int `json:"blocks"`
-	Milestones     int `json:"milestones"`
-	Projects       int `json:"projects"`
-	Decisions      int `json:"decisions"`
-	IssuesActive   int `json:"issues_active"`
-	IssuesTotal    int `json:"issues_total"`
-	Diagrams       int `json:"diagrams"`
-	References     int `json:"references"`
-	Archive        int `json:"archive"`
-	Errors         int `json:"errors"`
-	Warnings       int `json:"warnings"`
+	Layers       map[string]int `json:"layers,omitempty"`
+	PlansActive  int            `json:"plans_active,omitempty"`
+	People       int            `json:"people"`
+	Blocks       int            `json:"blocks"`
+	Milestones   int            `json:"milestones"`
+	Projects     int            `json:"projects"`
+	Decisions    int            `json:"decisions"`
+	IssuesActive int            `json:"issues_active"`
+	IssuesTotal  int            `json:"issues_total"`
+	Diagrams     int            `json:"diagrams"`
+	References   int            `json:"references"`
+	Archive      int            `json:"archive"`
+	Errors       int            `json:"errors"`
+	Warnings     int            `json:"warnings"`
 }
 
 type Workspace struct {
+	LayerDocs     []LayerDoc
+	Drifts        []DriftNotice
 	Today         time.Time
 	People        []Person
 	Blocks        []Block

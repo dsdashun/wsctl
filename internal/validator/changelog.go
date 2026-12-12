@@ -15,6 +15,9 @@ import (
 var changelogDateRe = regexp.MustCompile(`^\d{4}-\d{2}-\d{2}$`)
 
 func CheckAllChangelogs(cfg *config.Config, ws *model.Workspace, allMD []string, col *diag.Collector) {
+	if !cfg.RequireChangelog() {
+		return
+	}
 	for _, rel := range allMD {
 		if isExemptRefOrIssue(rel) {
 			continue

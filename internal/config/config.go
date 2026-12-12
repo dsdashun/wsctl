@@ -46,18 +46,22 @@ type ModulesConfig struct {
 }
 
 type RulesConfig struct {
-	LineLimit              int      `yaml:"line_limit"`
-	RefMaxKB               int      `yaml:"ref_max_kb"`
-	DiagramMaxKB           int      `yaml:"diagram_max_kb"`
-	PeopleStaleDays        int      `yaml:"people_stale_days"`
-	IssueActiveWarnLimit   int      `yaml:"issue_active_warn_limit"`
-	ChangelogHeading       string   `yaml:"changelog_heading"`
-	TombstonePrefix        string   `yaml:"tombstone_prefix"`
-	NoFrontmatterGlobs     []string `yaml:"no_frontmatter_globs"`
-	ForbidManualIndexGlobs []string `yaml:"forbid_manual_index_globs"`
+	RequireChangelog          *bool    `yaml:"require_changelog"`
+	ForbidManualIndexHeadings []string `yaml:"forbid_manual_index_headings"`
+	LineLimit                 *int     `yaml:"line_limit"`
+	RefMaxKB                  int      `yaml:"ref_max_kb"`
+	DiagramMaxKB              int      `yaml:"diagram_max_kb"`
+	PeopleStaleDays           int      `yaml:"people_stale_days"`
+	IssueActiveWarnLimit      int      `yaml:"issue_active_warn_limit"`
+	ChangelogHeading          string   `yaml:"changelog_heading"`
+	TombstonePrefix           string   `yaml:"tombstone_prefix"`
+	NoFrontmatterGlobs        []string `yaml:"no_frontmatter_globs"`
+	ForbidManualIndexGlobs    []string `yaml:"forbid_manual_index_globs"`
 }
 
 type GovernanceConfig struct {
+	DocsRoot     *string  `yaml:"docs_root"`
+	ExtraDocs    []string `yaml:"extra_docs"`
 	RequiredDocs []string `yaml:"required_docs"`
 	ScanDirs     []string `yaml:"scan_dirs"`
 	IndexOrder   []string `yaml:"index_order"`
@@ -92,6 +96,7 @@ type EnumsConfig struct {
 }
 
 type Config struct {
+	Layers        []LayerMount     `yaml:"layers"`
 	SchemaVersion int              `yaml:"schema_version"`
 	MinCLIVersion string           `yaml:"min_cli_version"`
 	Workspace     WorkspaceMeta    `yaml:"workspace"`
@@ -166,6 +171,9 @@ func Load(root string, cliVersion string) (*Config, error) {
 			}
 		}
 	}
+	if err := cfg.resolveLayers(); err != nil {
+		return nil, err
+	}
 	if cfg.Modules.Projects && !cfg.Modules.Portfolio {
 		return nil, &ConfigError{
 			Code: "WS-CFG-003",
@@ -190,9 +198,6 @@ func applyDefaults(cfg *Config) {
 			cfg.Workspace.RootScopeLabel = cfg.Workspace.RootScope
 		}
 	}
-	if cfg.Rules.LineLimit <= 0 {
-		cfg.Rules.LineLimit = 150
-	}
 	if cfg.Rules.RefMaxKB <= 0 {
 		cfg.Rules.RefMaxKB = 500
 	}
@@ -204,6 +209,9 @@ func applyDefaults(cfg *Config) {
 	}
 	if cfg.Rules.IssueActiveWarnLimit <= 0 {
 		cfg.Rules.IssueActiveWarnLimit = 40
+	}
+	if !cfg.HasLayers() && cfg.Rules.ForbidManualIndexHeadings == nil {
+		cfg.Rules.ForbidManualIndexHeadings = []string{"## 当前文档"}
 	}
 	if cfg.Rules.ChangelogHeading == "" {
 		cfg.Rules.ChangelogHeading = "## 变更记录"
@@ -267,7 +275,13 @@ func matchGlobs(globs []string, relPath string) bool {
 }
 
 func (c *Config) IsNoFrontmatter(relPath string) bool {
-	return matchGlobs(c.Rules.NoFrontmatterGlobs, relPath)
+	norm := filepath.ToSlash(relPath)
+	for _, mount := range c.Layers {
+		if norm == path.Join(mount.Path, "README.md") {
+			return true
+		}
+	}
+	return matchGlobs(c.Rules.NoFrontmatterGlobs, norm)
 }
 
 func (c *Config) IsForbidManualIndex(relPath string) bool {

@@ -10,6 +10,10 @@ import (
 )
 
 func CheckLineLimits(cfg *config.Config, allMD []string, col *diag.Collector) {
+	limit := cfg.LineLimit()
+	if limit <= 0 {
+		return
+	}
 	for _, rel := range allMD {
 		if strings.HasPrefix(rel, "archive/") || isExemptRefOrIssue(rel) {
 			continue
@@ -20,8 +24,8 @@ func CheckLineLimits(cfg *config.Config, allMD []string, col *diag.Collector) {
 			continue
 		}
 		count := len(splitPythonLines(string(raw)))
-		if count > cfg.Rules.LineLimit {
-			col.Warnf("WS-LIMIT-001", rel, 1, 1, "共 %d 行，超过 %d 行上限，检查是否需拆文档或移出执行细节", count, cfg.Rules.LineLimit)
+		if count > limit {
+			col.Warnf("WS-LIMIT-001", rel, 1, 1, "共 %d 行，超过 %d 行上限，检查是否需拆文档或移出执行细节", count, limit)
 		}
 	}
 }

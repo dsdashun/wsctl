@@ -2,7 +2,7 @@
 title: wsctl 内置标准 Layer 插件架构总体施工与验收计划
 summary: 基于 ADR-0002 落地编译期内置标准 Layer 插件架构（specs/adr/runbooks/plans/archive），实现 Core 跨层引擎、4 份 repo-* Schema、Layer 视图与子命令及三仓五层完整验收体系
 doc_type: plan
-plan_status: proposed
+plan_status: active
 created: 2026-12-12
 updated: 2026-12-12
 based_on:
@@ -15,7 +15,7 @@ based_on:
 
 本计划对应 [ADR-0002](../adr/0002-builtin-layer-plugin-architecture.md)，将 [架构设计与契约规范](../specs/01-architecture-and-contract.md) 与 [CLI 验收标准规范](../specs/02-acceptance-spec.md) 中已定稿的**内置标准 Layer 插件架构**拆解为 6 个可独立验证的 TDD 施工阶段，并定义可直接落地的五层验收方案。
 
-> **状态说明**：本计划当前为 `proposed` 态，等待确认验收标准与施工节奏后再进入编码阶段（届时原地改为 `active`）。全部设计契约与 ADR-0002 已同步定稿，编码阶段遵循严格 TDD（定接口与最小桩 → 编译通过并断言失败的 RED → 实现转 GREEN → 重构），且每个阶段结束均回归存量对拍。
+> **状态说明**：本计划当前为 `active` 态。全部设计契约与 ADR-0002 已同步定稿，编码阶段遵循严格 TDD（定接口与最小桩 → 编译通过并断言失败的 RED → 实现转 GREEN → 重构），且每个阶段结束均回归存量对拍。
 
 ---
 

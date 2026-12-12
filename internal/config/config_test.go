@@ -77,7 +77,7 @@ func TestLoadValidationAndDependencies(t *testing.T) {
 				if err != nil {
 					t.Fatalf("expected no error, got %v", err)
 				}
-				if cfg.Rules.LineLimit != 150 || cfg.Workspace.RootScope != "team" {
+				if cfg.LineLimit() != 150 || cfg.Workspace.RootScope != "team" {
 					t.Fatalf("expected defaults populated, got %+v", cfg)
 				}
 				return
@@ -134,5 +134,55 @@ enums:
 	}
 	if err := cfg.RequireModule("portfolio"); err != nil {
 		t.Fatalf("expected enabled portfolio module, got %v", err)
+	}
+}
+
+func TestLayerConfiguration(t *testing.T) {
+	for _, tc := range []struct {
+		name, body, code string
+	}{
+		{"defaults", "layers: [{id: specs}, {id: plans, path: planning, title: Work}]\n", ""},
+		{"unknown", "layers: [{id: unknown}]\n", "WS-CFG-005"},
+		{"duplicate", "layers: [{id: adr}, {id: adr, path: other}]\n", "WS-CFG-005"},
+		{"overlap", "layers: [{id: specs}, {id: adr, path: docs/specs/nested}]\n", "WS-CFG-005"},
+		{"same", "layers: [{id: specs}, {id: adr, path: docs/./specs}]\n", "WS-CFG-005"},
+		{"escape", "layers: [{id: specs, path: ../outside}]\n", "WS-CFG-005"},
+		{"decisions", "layers: [{id: adr}]\nmodules: {decisions: true}\n", "WS-CFG-005"},
+		{"archive", "layers: [{id: archive}]\nmodules: {archive: true}\n", "WS-CFG-005"},
+		{"portfolio", "layers: [{id: specs}]\nmodules: {portfolio: true}\n", "WS-CFG-005"},
+		{"projects", "layers: [{id: specs}]\nmodules: {projects: true}\n", "WS-CFG-005"},
+		{"team", "layers: [{id: specs}]\nmodules: {team: true}\n", "WS-CFG-005"},
+		{"references", "layers: [{id: specs}]\nmodules: {references: true}\n", "WS-CFG-005"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			body := "schema_version: 1\nmin_cli_version: 0.2.0\n" + tc.body
+			if err := os.WriteFile(filepath.Join(dir, ".ws.yaml"), []byte(body), 0600); err != nil {
+				t.Fatal(err)
+			}
+			cfg, err := Load(dir, "0.2.0")
+			var configErr *ConfigError
+			if tc.code != "" {
+				if !errors.As(err, &configErr) || configErr.Code != tc.code {
+					t.Fatalf("want %s, got %v", tc.code, err)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			specs, ok := cfg.LayerMount("specs")
+			if !ok || specs.Path != "docs/specs" || specs.Title == "" || !cfg.HasLayers() ||
+				cfg.RequireChangelog() || cfg.LineLimit() != 0 || cfg.Governance.DocsRoot == nil || *cfg.Governance.DocsRoot != "docs" {
+				t.Fatalf("unexpected layer defaults: %+v, %+v", cfg, specs)
+			}
+			plans, ok := cfg.LayerMount("plans")
+			if !ok || plans.Path != "planning" || plans.Title != "Work" {
+				t.Fatalf("unexpected mount override: %+v", plans)
+			}
+			if err := cfg.RequireLayer("archive"); !errors.As(err, &configErr) || configErr.Code != "WS-CFG-004" {
+				t.Fatalf("want WS-CFG-004, got %v", err)
+			}
+		})
 	}
 }
