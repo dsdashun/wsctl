@@ -11,6 +11,7 @@ import (
 	"github.com/dsdashun/wsctl/internal/config"
 	"github.com/dsdashun/wsctl/internal/diag"
 	"github.com/dsdashun/wsctl/internal/frontmatter"
+	"github.com/dsdashun/wsctl/internal/layer"
 	"github.com/dsdashun/wsctl/internal/model"
 	"github.com/dsdashun/wsctl/internal/schema"
 )
@@ -35,12 +36,36 @@ func LoadWorkspace(cfg *config.Config, today time.Time, col *diag.Collector) (*m
 	if cfg.Modules.Portfolio {
 		ws.Blocks = loadBlocks(cfg, schemas, today, ws.People, col)
 	}
-	ws.GovPages = loadGovernancePages(cfg, schemas, today, col)
+	if cfg.HasLayers() {
+		for _, rel := range cfg.Governance.RequiredDocs {
+			abs := filepath.Join(cfg.Root, filepath.FromSlash(rel))
+			if info, err := os.Stat(abs); err != nil || !info.Mode().IsRegular() {
+				col.Error("WS-SCHEMA-001", rel, 1, 1, "缺少必备治理页")
+			}
+		}
+		registry := layer.Registry{}
+		for _, mount := range cfg.Layers {
+			plugin, ok := registry.Lookup(mount.ID)
+			if !ok {
+				continue
+			}
+			docs, decisions := plugin.Load(cfg, mount, schemas, col)
+			ws.LayerDocs = append(ws.LayerDocs, docs...)
+			ws.Decisions = append(ws.Decisions, decisions...)
+			for _, doc := range docs {
+				if !doc.Updated.IsZero() {
+					ws.UpdatedMap[doc.Path] = doc.Updated
+				}
+			}
+		}
+	} else {
+		ws.GovPages = loadGovernancePages(cfg, schemas, today, col)
+	}
 	if cfg.Modules.Portfolio {
 		ws.DocPages = loadDocPages(cfg, schemas, today, ws.Blocks, ws.People, col)
 	}
 	if cfg.Modules.Decisions {
-		ws.Decisions = loadDecisions(cfg, schemas, col)
+		ws.Decisions = append(ws.Decisions, loadDecisions(cfg, schemas, col)...)
 	}
 	if cfg.Modules.Archive {
 		ws.Archive = loadArchive(cfg, schemas, col)
@@ -99,6 +124,18 @@ func LoadWorkspace(cfg *config.Config, today time.Time, col *diag.Collector) (*m
 		Diagrams:     len(ws.Diagrams),
 		References:   len(ws.References),
 		Archive:      len(ws.Archive),
+	}
+	if cfg.HasLayers() {
+		ws.Summary.Layers = make(map[string]int)
+		for _, mount := range cfg.Layers {
+			ws.Summary.Layers[mount.ID] = 0
+		}
+		for _, doc := range ws.LayerDocs {
+			ws.Summary.Layers[doc.LayerID]++
+			if doc.LayerID == "plans" && doc.Status == "active" {
+				ws.Summary.PlansActive++
+			}
+		}
 	}
 	return ws, nil
 }

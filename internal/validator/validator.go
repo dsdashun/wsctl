@@ -23,6 +23,9 @@ func ValidateWorkspace(cfg *config.Config, ws *model.Workspace, col *diag.Collec
 	CheckNoManualIndexes(cfg, allMD, col)
 	CheckLineLimits(cfg, allMD, col)
 	CheckLinks(cfg, ws, allMD, col)
+	if cfg.HasLayers() {
+		CheckBasedOnDAGAndDrift(cfg, ws, col)
+	}
 	return nil
 }
 

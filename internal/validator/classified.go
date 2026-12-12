@@ -34,6 +34,9 @@ func GeneratedPaths(cfg *config.Config, blocks []model.Block) map[string]bool {
 }
 
 func CheckAllMarkdownClassified(cfg *config.Config, ws *model.Workspace, col *diag.Collector) ([]string, error) {
+	if cfg.HasLayers() {
+		return collectLayerMarkdown(cfg, col)
+	}
 	classified := map[string]bool{}
 	for _, b := range ws.Blocks {
 		classified[b.Path] = true
