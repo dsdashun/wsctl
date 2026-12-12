@@ -84,8 +84,8 @@ func schemaPropertyKeys(t *testing.T, entityID string, nestedPath ...string) []s
 
 func TestContractAllSchemasCompileAndKnownEnums(t *testing.T) {
 	entities := Entities()
-	if len(entities) != 8 {
-		t.Fatalf("expected 8 registered entities, got %d", len(entities))
+	if len(entities) != 12 {
+		t.Fatalf("expected 12 registered entities, got %d", len(entities))
 	}
 
 	known := KnownEnumSources()

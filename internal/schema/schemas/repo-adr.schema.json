@@ -1,0 +1,94 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://wsctl.local/schemas/repo-adr.schema.json",
+  "title": "Repo adr Frontmatter",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "title",
+    "summary",
+    "doc_type",
+    "id",
+    "decision_status",
+    "date",
+    "supersedes",
+    "superseded_by"
+  ],
+  "properties": {
+    "title": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "\\S",
+      "description": "决策标题"
+    },
+    "summary": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "\\S",
+      "description": "一句话概括决策结论与影响"
+    },
+    "based_on": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "\\S"
+      }
+    },
+    "doc_type": {
+      "enum": [
+        "adr"
+      ]
+    },
+    "id": {
+      "type": "string",
+      "pattern": "^\\d{4}$",
+      "x-ws-code": "WS-ADR-001",
+      "description": "4 位数字字符串编号（须加引号如 \"0001\"，且与文件名前缀一致）"
+    },
+    "decision_status": {
+      "type": "string",
+      "enum": [
+        "proposed",
+        "accepted",
+        "superseded",
+        "rejected"
+      ],
+      "description": "决策状态（内置状态机）"
+    },
+    "date": {
+      "type": "string",
+      "format": "date",
+      "description": "决策日期（YAML 裸 ISO 日期 YYYY-MM-DD）"
+    },
+    "supersedes": {
+      "type": [
+        "array",
+        "null"
+      ],
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "pattern": "\\S"
+      },
+      "description": "被本决策取代的旧决策相对路径列表（可为空 []）"
+    },
+    "superseded_by": {
+      "type": "string",
+      "description": "取代本决策的新决策相对路径（可为空 \"\"）"
+    }
+  },
+  "x-ws-deprecated": {
+    "status": {
+      "code": "WS-SCHEMA-002",
+      "message": "决策请使用 decision_status 替代 status"
+    },
+    "next_review": {
+      "code": "WS-ADR-003",
+      "message": "决策与 ADR 不设 next_review（决策不按时间过期）"
+    },
+    "review_by": {
+      "code": "WS-ADR-003",
+      "message": "决策与 ADR 不设 next_review（决策不按时间过期）"
+    }
+  }
+}

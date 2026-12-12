@@ -61,7 +61,13 @@ func runCLI(t *testing.T, workdir string, args ...string) (int, string, string) 
 
 func copyDirNoGit(t *testing.T, src, dst string) {
 	t.Helper()
-	err := filepath.WalkDir(src, func(p string, d fs.DirEntry, walkErr error) error {
+	resolved, err := filepath.EvalSymlinks(src)
+	if err != nil {
+		t.Fatal(err)
+	}
+	src = resolved
+	t.Helper()
+	err = filepath.WalkDir(src, func(p string, d fs.DirEntry, walkErr error) error {
 		if walkErr != nil {
 			return walkErr
 		}
@@ -480,8 +486,8 @@ func TestL2AndL4SchemaCommandAndStrictFields(t *testing.T) {
 		t.Fatalf("schema --all --out failed (%d): %s", code, stderr)
 	}
 	entries, err := os.ReadDir(exportDir)
-	if err != nil || len(entries) != 8 {
-		t.Fatalf("expected 8 exported schema files, got %d (err=%v)", len(entries), err)
+	if err != nil || len(entries) != 12 {
+		t.Fatalf("expected 12 exported schema files, got %d (err=%v)", len(entries), err)
 	}
 	for _, ent := range entries {
 		data, err := os.ReadFile(filepath.Join(exportDir, ent.Name()))

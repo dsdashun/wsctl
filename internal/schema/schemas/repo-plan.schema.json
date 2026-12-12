@@ -1,0 +1,58 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://wsctl.local/schemas/repo-plan.schema.json",
+  "title": "Repo plan Frontmatter",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "title",
+    "summary",
+    "doc_type",
+    "created",
+    "updated",
+    "plan_status"
+  ],
+  "properties": {
+    "title": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "\\S",
+      "description": "决策标题"
+    },
+    "summary": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "\\S",
+      "description": "一句话概括决策结论与影响"
+    },
+    "based_on": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "\\S"
+      }
+    },
+    "doc_type": {
+      "enum": [
+        "plan"
+      ]
+    },
+    "created": {
+      "type": "string",
+      "format": "date"
+    },
+    "updated": {
+      "type": "string",
+      "format": "date"
+    },
+    "plan_status": {
+      "enum": [
+        "proposed",
+        "active",
+        "completed",
+        "superseded",
+        "dropped"
+      ]
+    }
+  }
+}

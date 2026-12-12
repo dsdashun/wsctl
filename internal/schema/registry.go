@@ -73,21 +73,25 @@ var registeredEntities = []EntityMeta{
 		PathPattern: "team/people/<id>.yaml",
 		Summary:     "团队成员条目 YAML（含角色、能力标签、职责与方向归属）",
 	},
+	{ID: "repo-doc", FileName: "repo-doc.schema.json", PathPattern: "specs / runbooks", Summary: "标准契约与手册"},
+	{ID: "repo-adr", FileName: "repo-adr.schema.json", PathPattern: "adr", Summary: "代码仓架构决策"},
+	{ID: "repo-plan", FileName: "repo-plan.schema.json", PathPattern: "plans", Summary: "施工计划"},
+	{ID: "repo-archive", FileName: "repo-archive.schema.json", PathPattern: "archive", Summary: "代码仓归档"},
 }
 
 var knownEnumSources = map[string]bool{
-	"enums.source_types":        true,
-	"enums.roles":               true,
-	"enums.also_roles":          true,
-	"enums.tags":                true,
-	"enums.duties":              true,
-	"enums.health":              true,
-	"enums.milestone_status":    true,
-	"enums.project_types":       true,
-	"enums.project_status":      true,
-	"portfolio.blocks":          true,
+	"enums.source_types":          true,
+	"enums.roles":                 true,
+	"enums.also_roles":            true,
+	"enums.tags":                  true,
+	"enums.duties":                true,
+	"enums.health":                true,
+	"enums.milestone_status":      true,
+	"enums.project_types":         true,
+	"enums.project_status":        true,
+	"portfolio.blocks":            true,
 	"portfolio.blocks_if_enabled": true,
-	"valid_scopes":              true,
+	"valid_scopes":                true,
 }
 
 type deprecatedRule struct {
