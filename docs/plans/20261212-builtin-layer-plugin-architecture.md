@@ -2,7 +2,7 @@
 title: wsctl 内置标准 Layer 插件架构总体施工与验收计划
 summary: 基于 ADR-0002 落地编译期内置标准 Layer 插件架构（specs/adr/runbooks/plans/archive），实现 Core 跨层引擎、4 份 repo-* Schema、Layer 视图与子命令及三仓五层完整验收体系
 doc_type: plan
-plan_status: active
+plan_status: completed
 created: 2026-12-12
 updated: 2026-12-12
 based_on:
@@ -15,7 +15,7 @@ based_on:
 
 本计划对应 [ADR-0002](../adr/0002-builtin-layer-plugin-architecture.md)，将 [架构设计与契约规范](../specs/01-architecture-and-contract.md) 与 [CLI 验收标准规范](../specs/02-acceptance-spec.md) 中已定稿的**内置标准 Layer 插件架构**拆解为 6 个可独立验证的 TDD 施工阶段，并定义可直接落地的五层验收方案。
 
-> **状态说明**：本计划当前为 `active` 态。全部设计契约与 ADR-0002 已同步定稿，编码阶段遵循严格 TDD（定接口与最小桩 → 编译通过并断言失败的 RED → 实现转 GREEN → 重构），且每个阶段结束均回归存量对拍。
+> **状态说明**：本计划已完成，实测结果见第六节。全部设计契约与 ADR-0002 已同步定稿，编码阶段遵循严格 TDD（定接口与最小桩 → 编译通过并断言失败的 RED → 实现转 GREEN → 重构），且每个阶段结束均回归存量对拍。
 
 ---
 
@@ -221,14 +221,47 @@ internal/
 
 ---
 
-## 六 验收实测记录（待施工完成后填写）
+## 六 验收实测记录（2026-12-12）
 
 | 验收关卡 | 实测命令 / 范围 | 实测结果 | 状态 |
 |---|---|---|---|
-| **关卡 1（L1 单元 / 契约 / 依赖）** | `go test -count=1 -race ./...` + 依赖审计 | 待执行 | 待执行 |
-| **关卡 2（L2 黑盒闭环）** | `go test -v -count=1 ./e2e/...` | 待执行 | 待执行 |
-| **关卡 3A（L3 知识仓零回归）** | `make parity`（`data-platform-workspace` 13 组） | 待执行 | 待执行 |
-| **关卡 3B（L3 `wsctl` 3 层自举）** | `wsctl` 本仓手写表拦截 + 自举转绿 | 待执行 | 待执行 |
-| **关卡 3C（L3 `data-agent` 5 层 + 7 项变异注入）** | `data-agent` 隔离副本基线捕手 + 对拍 + 7 项故障注入 | 待执行 | 待执行 |
-| **关卡 4（L4 异质组合与鲁棒性）** | 混搭仓 + 自定义路径 + 冲突与异常注入 | 待执行 | 待执行 |
-| **关卡 5（L5 性能 / 可调试性 / 三平台构建）** | 三仓 10 次计时 + `jq` + 人工走读 + `make build-all` | 待执行 | 待执行 |
+| L1 单元、契约与依赖 | `go test -count=1 -race ./...`、`go test -v -run TestContract ./internal/schema`、`go list` | 全部通过，0 竞态。12 份 Schema 在三种配置下编译通过，字段契约与枚举来源测试通过。人工核对和 `TestLayerDependencyDirection` 均通过，直接依赖保持 3 项。 | 通过 |
+| L2 真实二进制 | `go test -v -count=1 ./e2e/...` | `TestRepoPresetBlackBox` 通过。5 层脚手架及投影和导出闭环退出 0，`adr` 与 `decisions` 输出一致，漂移严格模式退出 1，禁用命令和仓内导出退出 2。 | 通过 |
+| L3A 知识仓 | 各阶段及收口 `make parity` | 每次均输出 `ALL 13 PARITY CHECKS PASSED!`，14 个导出文件通过比较，UTF-8 BOM CSV 字节一致。 | 通过 |
+| L3B 自举 | `wsctl check --format json`、`wsctl check --strict` 及四项投影 | 首次在 `docs/adr/README.md` 的 46:153、47:164 报 `WS-PATH-002`。替换手写表并复核仍在双轨期的 v1 计划后，严格检查退出 0，0 ERROR / 0 WARN，清点为 2 Spec、2 ADR、3 Plan。 | 通过 |
+| L3C 工程仓副本 | `data-agent` 原快照的独立副本，基线检查、旧脚本对照及 7 项变异 | 初次退出 1，捕获手写表和实际互指环。修复副本后严格检查退出 0，0 ERROR / 0 WARN，清点为 11 Spec、3 ADR、4 Runbook、4 Plan、6 Archive。变异定位见下表。 | 通过 |
+| L4 混搭、覆写与鲁棒性 | `TestLayerCombinationsAndFaults`、`TestLayerConfiguration` | 混搭仓的校验、索引、事项创建与追加、计划视图通过。自定义路径下目录入口可链接，归档直链和手工总表被拦截。配置冲突全部退出 2，循环软链、空层、损坏 YAML 均无 panic 或卡死。 | 通过 |
+| L5 性能、可调试性与构建 | 三仓各 10 次新进程；3 个 JSON 命令、`--verbose`、人工走读以及 `make build-all` | 30 次均低于 100 ms。三个仓的 `check`、`index`、`status` 共 9 份 JSON 均由 `jq` 解析，verbose 显示配置、挂载、扫描量及阶段耗时。两代码仓终端视图无管理仓计数文案。`go version -m` 核对 3 个目标均为 `CGO_ENABLED=0`。 | 通过 |
+
+### 真实快照诊断与对照
+
+- `wsctl` 原手写决策表命中 2 个错误。v1 迁移计划还在双轨期，首次另外报告 2 个真实契约漂移警告。复核兼容性和 13 组对拍后，记录复核日期并保留其活跃状态。
+- `data-agent` 首次命中 31 条手写表错误和 1 条 `based_on` 环。环定位在 `docs/adr/0002-remove-inline-number-provenance.md:11:5`，路径经过 `docs/specs/interactive-artifacts.md` 并回到 ADR。分层目录导航、已完成计划引用归档、裸路径前缀、`CLAUDE.md` 软链及示例目录与 HTML 产物均无误报。
+- 同一快照还暴露 6 条契约问题。归档演示文档的 `subtitle`、`file`、`theme` 分别在第 3、4、5 行触发 `WS-SCHEMA-007`。主目录路径在 `docs/plans/20261130-chat-first-capability-plan.md:267:112` 及 `docs/runbooks/desktop-troubleshooting.md:32:12`、`33:12` 触发 `WS-PATH-001`。在副本内把渲染元数据移入正文 YAML 示例，并把主目录路径改为占位符。
+- 在原快照的另一份独立副本执行 `node scripts/check-docs.mjs`，旧脚本清点 33 篇文档、3 份 ADR、8 个补丁，0 错误、0 告警。对照确认两套工具都检查必备文件、五层文档类型和日期、ADR/Plan 命名、相对链接及本机路径。标准 Layer 允许 Spec/Runbook 省略 `status` 并默认为 `active`，归档目录入口可链接，ADR 文件清单改为实时投影。旧脚本在已迁移副本上报告 3 条静态 ADR 表缺行，`wsctl adr` 投影包含全部 3 份 ADR。补丁与锁文件仍由原仓脚本治理，原工作树只读核对。
+
+### 变异证据
+
+每次仅注入该项变化，读取 `check --format json` 并断言完整诊断集合。恢复后均复跑 `check --strict`，退出 0。
+
+| 变异 | Code / Severity | File:Line:Col | 退出码 |
+|---|---|---|---|
+| 引号日期 | `WS-DATE-002` / ERROR | `docs/specs/00-architecture.md:6:10` | 1 |
+| 拼错字段 | `WS-SCHEMA-007` / ERROR | `docs/specs/00-architecture.md:7:1` | 1 |
+| 现行层直链历史文档 | `WS-LINK-003` / ERROR | `docs/specs/00-architecture.md:8:7` | 1 |
+| macOS 与 Windows 本机绝对路径 | `WS-PATH-001` / ERROR（两条） | `docs/runbooks/desktop-release.md:8:1`、`docs/runbooks/desktop-release.md:9:1` | 1 |
+| 手写索引表 | `WS-PATH-002` / ERROR | `docs/README.md:1:21` | 1 |
+| 激活计划并推进上游日期 | `WS-DRIFT-001` / WARN | `docs/plans/20261202-prd-data-catalog-semantics.md:9:5` | 普通 0，严格 1 |
+| 孤立 Markdown | `WS-SCHEMA-004` / ERROR | `docs/orphan.md:1:1` | 1 |
+
+### 三仓冷启动与构建证据
+
+计时使用独立进程的实际墙钟时间，单位 ms。首次与编译并行的知识仓样本最高 217.00 ms，未过门槛。下表为构建与测试结束后串行执行的完整复测，测量包含进程启动、加载、校验和输出。
+
+| 仓库 | 10 次采样 | 中位 | 最大 |
+|---|---|---|---|
+| `wsctl` | 15.13, 15.05, 14.27, 14.89, 14.54, 14.40, 14.80, 15.75, 15.24, 15.44 | 14.97 | 15.75 |
+| `data-agent` 隔离副本 | 23.15, 22.58, 22.28, 22.83, 22.25, 22.25, 22.21, 22.60, 22.84, 22.73 | 22.59 | 23.15 |
+| `data-platform-workspace` | 58.69, 60.29, 60.43, 58.08, 59.06, 60.95, 60.54, 59.05, 61.30, 61.15 | 60.36 | 61.30 |
+
+终端逐项核对 `check`、`index`、`status`、`adr`、`plans --all` 和 `schema repo-plan --format md`。代码仓分别扫描 10 和 33 篇受控 Markdown，核对索引、ADR 编号及计划内容与源文件相符。`make build-all` 生成 Linux amd64 ELF、macOS arm64 Mach-O、Windows amd64 PE，三者均为零 CGo。
