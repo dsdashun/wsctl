@@ -1,0 +1,117 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag (optional when dispatched from a v* tag, e.g. v0.2.0)"
+        required: false
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+
+      - name: Resolve release metadata
+        id: meta
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          INPUT_TAG: ${{ inputs.tag }}
+        run: |
+          if [ "$EVENT_NAME" = "push" ]; then
+            TAG="$GITHUB_REF_NAME"
+          elif [ -n "$INPUT_TAG" ]; then
+            TAG="$INPUT_TAG"
+          else
+            TAG="$GITHUB_REF_NAME"
+          fi
+          if ! [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+([-.+][0-9A-Za-z.-]+)?$ ]]; then
+            echo "Invalid release tag: $TAG (expected vX.Y.Z)" >&2
+            exit 1
+          fi
+          VERSION="${TAG#v}"
+          COMMIT="$(git rev-parse --short HEAD)"
+          {
+            echo "tag=$TAG"
+            echo "version=$VERSION"
+            echo "commit=$COMMIT"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Run unit and e2e tests
+        run: go test -count=1 -race ./...
+
+      - name: Build five-platform static binaries
+        run: |
+          make build-all \
+            VERSION="${{ steps.meta.outputs.version }}" \
+            COMMIT="${{ steps.meta.outputs.commit }}"
+
+      - name: Verify release artifacts and docs gate
+        env:
+          EXPECTED_VERSION: ${{ steps.meta.outputs.version }}
+          EXPECTED_COMMIT: ${{ steps.meta.outputs.commit }}
+        run: |
+          set -euo pipefail
+
+          (cd dist && sha256sum -c checksums.txt)
+          test "$(wc -l < dist/checksums.txt)" -eq 5
+          if grep -q '/' dist/checksums.txt; then
+            echo "checksums.txt must contain basenames only" >&2
+            exit 1
+          fi
+
+          LDD_OUT="$(ldd ./dist/wsctl-linux-amd64 2>&1 || true)"
+          echo "$LDD_OUT"
+          echo "$LDD_OUT" | grep -qiE 'not a dynamic executable|statically linked'
+
+          for bin in \
+            dist/wsctl-linux-amd64 \
+            dist/wsctl-linux-arm64 \
+            dist/wsctl-darwin-arm64 \
+            dist/wsctl-darwin-amd64 \
+            dist/wsctl-windows-amd64.exe; do
+            go version -m "$bin" | grep -Fq 'CGO_ENABLED=0'
+          done
+
+          VERSION_OUT="$(./dist/wsctl-linux-amd64 version)"
+          echo "$VERSION_OUT"
+          echo "$VERSION_OUT" | grep -Fq "wsctl ${EXPECTED_VERSION} (commit: ${EXPECTED_COMMIT},"
+
+          ./dist/wsctl-linux-amd64 check --strict
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ steps.meta.outputs.tag }}
+        run: |
+          set -euo pipefail
+          ASSETS=(
+            dist/wsctl-linux-amd64
+            dist/wsctl-linux-arm64
+            dist/wsctl-darwin-arm64
+            dist/wsctl-darwin-amd64
+            dist/wsctl-windows-amd64.exe
+            dist/checksums.txt
+          )
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "${ASSETS[@]}" --clobber
+          else
+            gh release create "$TAG" "${ASSETS[@]}" \
+              --title "$TAG" \
+              --target "$GITHUB_SHA" \
+              --generate-notes
+          fi

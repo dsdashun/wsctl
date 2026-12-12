@@ -37,3 +37,12 @@
 | `wsctl init [--preset team\|project\|repo]` | 初始化 `.ws.yaml` 与最小工作区或代码仓目录骨架 |
 | `wsctl schema [entity]` | 查看或导出内置实体 JSON Schema（8 份知识仓 + 4 份代码仓 Layer，可结合 `.ws.yaml` 动态枚举） |
 | `wsctl version` | 输出 CLI 版本与支持的 `.ws.yaml` `schema_version` |
+
+## 安装与跨平台发行版
+
+- **GitHub Releases 静态二进制（零依赖，推荐下游仓库按需下载）**：推送 `v*` tag 后由 [.github/workflows/release.yml](.github/workflows/release.yml) 自动构建并发布五平台纯静态产物（`CGO_ENABLED=0`）与 `checksums.txt`：
+  - `wsctl-linux-amd64`、`wsctl-linux-arm64`
+  - `wsctl-darwin-arm64`、`wsctl-darwin-amd64`
+  - `wsctl-windows-amd64.exe`
+  - `checksums.txt`（标准 `sha256sum` 基名清单，用于下载后 SHA-256 校验）
+- **源码安装**：`go install github.com/dsdashun/wsctl/cmd/wsctl@v0.2.0`，或克隆后执行 `make install`；本地批量构建五平台产物与校验清单执行 `make build-all`。

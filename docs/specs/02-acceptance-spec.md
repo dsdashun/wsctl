@@ -174,4 +174,4 @@ L3 由两轨并行组成，缺一不可：
    - 在知识仓与代码仓分别执行 `wsctl check --format json`，输出须能直接被 `jq` 解析，且顶层至少包含 `schema_version`、`root`、`summary`、`diagnostics`（每项含 `severity`、`code`、`file`、`line`、`col`、`message`）字段。
    - 执行 `wsctl check --verbose`，`stderr` 必须输出命中的 `.ws.yaml` 路径、启用模块/挂载 Layer 清单、扫描文件数与各阶段耗时。
    - 人工抽查：在临时复制仓库中人为制造错误（带引号日期、断链、倒序错误变更记录、手写索引表、契约漂移），核对 `wsctl check` 输出的 `file:line:col` 与源文件实际行列完全一致。
-3. **跨平台零 CGo 构建**：在 `CGO_ENABLED=0` 下完成 `linux/amd64`、`darwin/arm64`、`windows/amd64` 三个目标平台构建且无警告错误。
+3. **跨平台零 CGo 构建**：在 `CGO_ENABLED=0` 下完成 `linux/amd64`、`linux/arm64`、`darwin/arm64`、`darwin/amd64`、`windows/amd64` 五个目标平台静态构建并生成基名 `checksums.txt`，通过 `sha256sum -c`、`go version -m`（`CGO_ENABLED=0`）及 Linux 产物无动态库依赖校验。
