@@ -86,14 +86,51 @@ def diff_text(label: str, expected: str, actual: str) -> list[str]:
     ))
 
 
+def discover_targets(repo_dir: pathlib.Path) -> tuple[list[str], str, str]:
+    """从目标工作区的 .ws.yaml 与 team/people/*.yaml 动态发现对拍样本，避免硬编码。"""
+    blocks: list[str] = []
+    ws_yaml = repo_dir / ".ws.yaml"
+    if ws_yaml.exists():
+        in_blocks = False
+        for line in ws_yaml.read_text(encoding="utf-8").splitlines():
+            if re.match(r"^\s*blocks:\s*$", line):
+                in_blocks = True
+                continue
+            if in_blocks:
+                m = re.match(r"^\s*-\s*([A-Za-z0-9_-]+)\s*$", line)
+                if m:
+                    blocks.append(m.group(1))
+                elif line.strip() and not line.strip().startswith("#"):
+                    in_blocks = False
+    owner = ""
+    people_dir = repo_dir / "team" / "people"
+    if people_dir.is_dir():
+        for p in sorted(people_dir.glob("*.yaml")):
+            text = p.read_text(encoding="utf-8")
+            m_name = re.search(r"^name:\s*['\"]?([^'\"\n]+)['\"]?\s*$", text, re.M)
+            m_status = re.search(r"^status:\s*['\"]?([^'\"\n]+)['\"]?\s*$", text, re.M)
+            if m_name and (not m_status or m_status.group(1).strip() == "active"):
+                owner = m_name.group(1).strip()
+                break
+    scope = blocks[1] if len(blocks) > 1 else (blocks[0] if blocks else "team")
+    return blocks[:2], scope, owner
+
+
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--wsctl", required=True, help="wsctl 二进制路径")
     parser.add_argument("--repo", required=True, help="目标工作区仓库路径")
     parser.add_argument("--today", default="2026-12-02", help="固定日期")
+    parser.add_argument("--block", action="append", default=[], help="指定 index 对拍的方向 ID（可重复）")
+    parser.add_argument("--scope", default="", help="指定 issue list --scope 对拍样本")
+    parser.add_argument("--owner", default="", help="指定 issue list --owner/--member 对拍样本")
     args = parser.parse_args()
     wsctl_bin = str(pathlib.Path(args.wsctl).resolve())
     repo_dir = str(pathlib.Path(args.repo).resolve())
+    auto_blocks, auto_scope, auto_owner = discover_targets(pathlib.Path(repo_dir))
+    blocks = args.block or auto_blocks
+    scope = args.scope or auto_scope
+    owner = args.owner or auto_owner
 
     ws_py = str(pathlib.Path(repo_dir) / "tools" / "ws.py")
     failures: list[str] = []
@@ -150,8 +187,8 @@ def main() -> int:
 
     # 3-8, 10-12 stdout views
     check_cmd("index", ["--index", "--today", args.today], ["index", "--today", args.today], kind="index")
-    check_cmd("index data-agent", ["--index", "data-agent", "--today", args.today], ["index", "data-agent", "--today", args.today], kind="index")
-    check_cmd("index dbaas", ["--index", "dbaas", "--today", args.today], ["index", "dbaas", "--today", args.today], kind="index")
+    for blk in blocks:
+        check_cmd(f"index {blk}", ["--index", blk, "--today", args.today], ["index", blk, "--today", args.today], kind="index")
     check_cmd("status", ["--status", "--today", args.today], ["status", "--today", args.today])
     check_cmd("overview", ["--overview", "--today", args.today], ["overview", "--today", args.today], kind="overview")
     check_cmd("milestones", ["--milestones", "--today", args.today], ["milestones", "--today", args.today])
@@ -161,9 +198,10 @@ def main() -> int:
     check_cmd("weekly-draft", ["--weekly-draft", "--today", args.today], ["weekly-draft", "--today", args.today], kind="weekly-draft")
     check_cmd("issue list", ["--issues", "--today", args.today], ["issue", "list", "--today", args.today])
     check_cmd("issue list --all", ["--issues", "--issue-all", "--today", args.today], ["issue", "list", "--all", "--today", args.today])
-    check_cmd("issue list --scope", ["--issues", "--scope", "data-foundation", "--today", args.today], ["issue", "list", "--scope", "data-foundation", "--today", args.today])
-    check_cmd("issue list --owner", ["--issues", "--owner", "丁顺", "--today", args.today], ["issue", "list", "--owner", "丁顺", "--today", args.today])
-    check_cmd("issue list --member", ["--issues", "--member", "丁顺", "--today", args.today], ["issue", "list", "--member", "丁顺", "--today", args.today])
+    check_cmd("issue list --scope", ["--issues", "--scope", scope, "--today", args.today], ["issue", "list", "--scope", scope, "--today", args.today])
+    if owner:
+        check_cmd("issue list --owner", ["--issues", "--owner", owner, "--today", args.today], ["issue", "list", "--owner", owner, "--today", args.today])
+        check_cmd("issue list --member", ["--issues", "--member", owner, "--today", args.today], ["issue", "list", "--member", owner, "--today", args.today])
     check_cmd("issue list --status", ["--issues", "--issue-status", "open", "--today", args.today], ["issue", "list", "--status", "open", "--today", args.today])
     check_cmd("issue by-member", ["--issues", "--by-member", "--today", args.today], ["issue", "by-member", "--today", args.today])
     check_cmd("issue show 1", ["issue", "show", "1"], ["issue", "show", "1"])

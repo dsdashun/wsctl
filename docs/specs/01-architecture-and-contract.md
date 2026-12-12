@@ -15,7 +15,7 @@ updated: 2026-12-12
 
 ### 1.1 目标
 
-`wsctl` 用于替代原 `data-platform-workspace` 仓库内 2,456 行单文件 Python 脚本 `tools/ws.py`，将工作区校验、实时视图投影与本地事项管理升级为独立维护的 Go CLI 工具，达成四个目标：
+`wsctl` 起源于将单文件 Python 工作区管理脚本 `tools/ws.py`（约 2,400 行）演进为独立维护的 Go CLI 工具，达成四个目标：
 
 1. **可维护与可调试**：拆分配置、Schema、标准 Layer、加载、校验、渲染、变更职责，消除全局可变状态与无类型 `dict` 魔术字段，提供精确到 `file:line:col` 的错误定位与 `--format json` 机器可读输出。
 2. **多形态仓库通用复用**：通过仓库根目录 `.ws.yaml` 装配内置标准 Layer 插件（如 `specs`、`adr`、`runbooks`、`plans`、`archive`）或开关管理模块与枚举字典，同时支撑“团队多方向规划仓”、“单一项目工作区”与“工程代码仓文档治理”，不改代码即可适配异质仓库。
@@ -133,7 +133,7 @@ schema_version: 1
 min_cli_version: "0.1.0"
 
 workspace:
-  name: 数据平台班组工作区
+  name: 示例团队多方向工作区
   root_scope: team
   root_scope_label: 团队级
 
@@ -188,15 +188,15 @@ governance:
 
 portfolio:
   blocks:
-    - data-agent
-    - data-foundation
-    - dbaas
-    - haishan-pg
-    - dts-dms
+    - ai-workflow
+    - core-platform
+    - cloud-db
+    - storage-engine
+    - data-sync
 
 weekly:
   progress_heading_pattern: "^## 一 当前进展"
-  header_note: "对外按四块汇报时可隐去暂停的 DBaaS。"
+  header_note: "对外按活跃方向汇总时可略去已暂停方向。"
 
 enums:
   roles:
@@ -212,7 +212,7 @@ enums:
     - { id: tl, label: 技术负责人 }
     - { id: tl-backup, label: 技术负责人 B 角 }
   tags: [ai, arch, frontend, security, db, data]
-  duties: [安全接口人, AI Coding 接口人, 竞品账号接口人, 创新接口人, 综合事务接口人]
+  duties: [安全接口人, 工程效能接口人, 质量接口人, 创新接口人, 综合事务接口人]
   health: [正常, 关注, 风险, 未知]
   milestone_status: [未开始, 进行中, 已达成, 延期, 取消]
   milestone_closed: [已达成, 取消]

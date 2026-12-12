@@ -16,8 +16,10 @@ test:
 check-docs: build
 	./wsctl check --strict
 
+PARITY_REPO ?= ../sample-workspace
+
 parity: build
-	python3 scripts/parity_check.py --wsctl ./wsctl --repo ../data-platform-workspace --today 2026-12-02
+	python3 scripts/parity_check.py --wsctl ./wsctl --repo $(PARITY_REPO) --today 2026-12-02
 
 build-all:
 	mkdir -p dist

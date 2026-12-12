@@ -2,7 +2,7 @@
 
 基于 Git 的 Markdown + YAML 结构化仓库文档与工作区治理 CLI（Go 实现）。在保持零数据库、纯文本单一事实源（SSOT）的前提下，通过 `.ws.yaml` 装配内置标准 Layer 插件（`specs`、`adr`、`runbooks`、`plans`、`archive`）或开关管理模块，统一覆盖团队/项目知识工作区与工程代码仓的文档校验、防漂移与实时索引投影。
 
-> **当前阶段**：v1（M1 至 M4 与内置 JSON Schema 引擎）已完成并处于 `data-platform-workspace` 双轨并行试跑期；v0.2 已实现内置标准 Layer 插件，`wsctl` 自身以 `specs`、`adr`、`plans` 三层运行。
+> **当前阶段**：v1（M1 至 M4 与内置 JSON Schema 引擎）与 v0.2 内置标准 Layer 插件已完成，`wsctl` 自身以 `specs`、`adr`、`plans` 三层自举运行。
 
 ## 文档索引
 

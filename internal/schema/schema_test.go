@@ -28,7 +28,7 @@ func testTeamConfig() *config.Config {
 			Diagrams:   true,
 		},
 		Portfolio: config.PortfolioConfig{
-			Blocks: []string{"data-agent", "dbaas"},
+			Blocks: []string{"ai-workflow", "cloud-db"},
 		},
 		Enums: config.EnumsConfig{
 			Roles: []config.IDLabel{
@@ -131,13 +131,13 @@ func TestValidateReferenceAndIssue(t *testing.T) {
 	set := NewSet(cfg)
 
 	t.Run("valid reference passes", func(t *testing.T) {
-		src := "---\ntitle: 纪要\nsummary: 核心结论\nsource_type: meeting\nsource_date: 2026-12-01\nsource_origin: 内部会议\ncaptured_on: 2026-12-02\nscope: data-agent\n---\n"
+		src := "---\ntitle: 纪要\nsummary: 核心结论\nsource_type: meeting\nsource_date: 2026-12-01\nsource_origin: 内部会议\ncaptured_on: 2026-12-02\nscope: ai-workflow\n---\n"
 		doc, _, err := frontmatter.Split(src)
 		if err != nil {
 			t.Fatal(err)
 		}
 		col := diag.NewCollector()
-		if ok := set.Validate("reference", doc, "references/data-agent/2026-12-01-note.md", col); !ok || col.HasErrors() {
+		if ok := set.Validate("reference", doc, "references/ai-workflow/2026-12-01-note.md", col); !ok || col.HasErrors() {
 			t.Fatalf("expected valid reference, got errors: %v", col.Errors())
 		}
 	})
@@ -234,7 +234,7 @@ func TestRenderListAndMarkdown(t *testing.T) {
 	if err != nil {
 		t.Fatalf("RenderMarkdown issue failed: %v", err)
 	}
-	if !strings.Contains(mdOut, "issue_status") || !strings.Contains(mdOut, "data-agent") {
+	if !strings.Contains(mdOut, "issue_status") || !strings.Contains(mdOut, "ai-workflow") {
 		t.Fatalf("expected hydrated issue fields in RenderMarkdown, got:\n%s", mdOut)
 	}
 }
@@ -262,15 +262,15 @@ func TestValidateRemainingSixEntities(t *testing.T) {
 	})
 
 	t.Run("project valid and errors", func(t *testing.T) {
-		okProj, _, _ := frontmatter.Split("---\ntitle: 客户项目\nupdated: 2026-12-01\nnext_review: 2027-01-01\nchange_note: init\nproject: 某银行\ndirection: data-agent\ntype: 交付\nproject_status: 推进中\nowners: [alice]\ndue: null\ndue_note: 待定\n---\n")
+		okProj, _, _ := frontmatter.Split("---\ntitle: 客户项目\nupdated: 2026-12-01\nnext_review: 2027-01-01\nchange_note: init\nproject: 示例客户\ndirection: ai-workflow\ntype: 交付\nproject_status: 推进中\nowners: [alice]\ndue: null\ndue_note: 待定\n---\n")
 		col := diag.NewCollector()
-		if !set.Validate("project", okProj, "portfolio/data-agent/projects/p1/README.md", col) || col.HasErrors() {
+		if !set.Validate("project", okProj, "portfolio/ai-workflow/projects/p1/README.md", col) || col.HasErrors() {
 			t.Fatalf("expected valid project, got %v", col.Errors())
 		}
 
-		badProj, _, _ := frontmatter.Split("---\ntitle: 客户项目\nupdated: 2026-12-01\nnext_review: 2027-01-01\nchange_note: init\nproject: 某银行\ndirection: unknown-dir\ntype: 交付\nproject_status: bad\nowners: []\ndue: \"2026-12-10\"\ndue_note: 待定\n---\n")
+		badProj, _, _ := frontmatter.Split("---\ntitle: 客户项目\nupdated: 2026-12-01\nnext_review: 2027-01-01\nchange_note: init\nproject: 示例客户\ndirection: unknown-dir\ntype: 交付\nproject_status: bad\nowners: []\ndue: \"2026-12-10\"\ndue_note: 待定\n---\n")
 		colBad := diag.NewCollector()
-		set.Validate("project", badProj, "portfolio/data-agent/projects/p1/README.md", colBad)
+		set.Validate("project", badProj, "portfolio/ai-workflow/projects/p1/README.md", colBad)
 		errs := colBad.Errors()
 		if !hasDiag(errs, "WS-SCHEMA-006", 7) || !hasDiag(errs, "WS-SCHEMA-003", 9) || !hasDiag(errs, "WS-SCHEMA-003", 10) || !hasDiag(errs, "WS-DATE-002", 11) {
 			t.Fatalf("unexpected project errors: %v", errs)
@@ -278,10 +278,10 @@ func TestValidateRemainingSixEntities(t *testing.T) {
 	})
 
 	t.Run("block-status nested milestone line numbers", func(t *testing.T) {
-		src := "---\nblock: data-agent\nname: 智能体\nowner: alice\nlifecycle: active\nstage: 推进\nhealth: 正常\nfocus: 交付\nupdated: 2026-12-01\nnext_review: 2027-01-01\nchange_note: init\nmilestones:\n  - name: M1\n    due: \"2026-12-20\"\n    done_when: ok\n    status: bad-ms\n    unknown_ms_key: 1\n---\n"
+		src := "---\nblock: ai-workflow\nname: 智能体\nowner: alice\nlifecycle: active\nstage: 推进\nhealth: 正常\nfocus: 交付\nupdated: 2026-12-01\nnext_review: 2027-01-01\nchange_note: init\nmilestones:\n  - name: M1\n    due: \"2026-12-20\"\n    done_when: ok\n    status: bad-ms\n    unknown_ms_key: 1\n---\n"
 		doc, _, _ := frontmatter.Split(src)
 		col := diag.NewCollector()
-		set.Validate("block-status", doc, "portfolio/data-agent/status.md", col)
+		set.Validate("block-status", doc, "portfolio/ai-workflow/status.md", col)
 		errs := col.Errors()
 		if !hasDiag(errs, "WS-DATE-002", 14) {
 			t.Errorf("expected WS-DATE-002 on line 14 (nested milestone due), got %v", errs)

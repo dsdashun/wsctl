@@ -13,7 +13,7 @@ func TestCollectorAndFormatting(t *testing.T) {
 		t.Fatal("new collector should be empty")
 	}
 
-	c.Error("WS-DATE-002", "portfolio/dbaas/status.md", 4, 10, "日期不应加引号")
+	c.Error("WS-DATE-002", "portfolio/cloud-db/status.md", 4, 10, "日期不应加引号")
 	c.Warnf("WS-LIMIT-001", "docs/guide.md", 1, 1, "超过 %d 行", 150)
 
 	if !c.HasErrors() || !c.HasWarnings() {
@@ -25,7 +25,7 @@ func TestCollectorAndFormatting(t *testing.T) {
 	if got := len(c.Warnings()); got != 1 {
 		t.Fatalf("expected 1 warning, got %d", got)
 	}
-	if got := c.Errors()[0].String(); !strings.Contains(got, "portfolio/dbaas/status.md:4:10 [WS-DATE-002] 日期不应加引号") {
+	if got := c.Errors()[0].String(); !strings.Contains(got, "portfolio/cloud-db/status.md:4:10 [WS-DATE-002] 日期不应加引号") {
 		t.Fatalf("unexpected diagnostic string: %q", got)
 	}
 

@@ -2,7 +2,7 @@ schema_version: 1
 min_cli_version: "0.1.0"
 
 workspace:
-  name: 数据平台班组工作区
+  name: 示例团队多方向工作区
   root_scope: team
   root_scope_label: 团队级
 
@@ -57,15 +57,15 @@ governance:
 
 portfolio:
   blocks:
-    - data-agent
-    - data-foundation
-    - dbaas
-    - haishan-pg
-    - dts-dms
+    - ai-workflow
+    - core-platform
+    - cloud-db
+    - storage-engine
+    - data-sync
 
 weekly:
   progress_heading_pattern: "^## 一 当前进展"
-  header_note: "对外按四块汇报时可隐去暂停的 DBaaS。"
+  header_note: "对外按活跃方向汇总时可略去已暂停方向。"
 
 enums:
   roles:
@@ -81,7 +81,7 @@ enums:
     - { id: tl, label: 技术负责人 }
     - { id: tl-backup, label: 技术负责人 B 角 }
   tags: [ai, arch, frontend, security, db, data]
-  duties: [安全接口人, AI Coding 接口人, 竞品账号接口人, 创新接口人, 综合事务接口人]
+  duties: [安全接口人, 工程效能接口人, 质量接口人, 创新接口人, 综合事务接口人]
   health: [正常, 关注, 风险, 未知]
   milestone_status: [未开始, 进行中, 已达成, 延期, 取消]
   milestone_closed: [已达成, 取消]

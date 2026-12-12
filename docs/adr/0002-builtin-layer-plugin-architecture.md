@@ -15,7 +15,7 @@ based_on:
 
 ## 一 背景与问题
 
-`wsctl` v1 面向知识/团队管理工作区（如 `data-platform-workspace`）设计，通过 8 个布尔 `modules` 开关支撑多方向规划仓与单项目工作区。随着 `wsctl` 需要扩展治理团队的工程代码仓（包括 `wsctl` 自身 3 层文档结构和 `data-agent` 5 层文档结构），既有模型暴露出三处结构性约束：
+`wsctl` v1 面向知识/团队管理工作区设计，通过 8 个布尔 `modules` 开关支撑多方向规划仓与单项目工作区。随着 `wsctl` 需要扩展治理工程代码仓（包括 `wsctl` 自身 3 层文档结构和典型 5 层文档结构），既有模型暴露出三处结构性约束：
 
 1. **扫描边界与写作假设强绑定知识工作区**：`doc.schema.json` 强制要求 `next_review` 与 `change_note`，校验器全仓扫描未分类 `.md` 并硬性检查 150 行上限与文末 `## 变更记录` 表格。直接套用到工程代码仓会误伤 `packages/`、`demo/`、`testdata/` 等目录，并对不需要时间复核与手工变更表的技术 Spec 产生纯摩擦。
 2. **目录挂载与实体映射写死**：既有 `decisions` 固定扫描根级 `decisions/` 与 `portfolio/*/design/adr/` 且强制 `scope` 字段，`archive` 固定扫描根级 `archive/` 且强制墓碑首行与 `archived_on`，无法直接适配代码仓通用的 `docs/{specs,adr,runbooks,plans,archive}` 分层布局。
@@ -35,7 +35,7 @@ based_on:
    - 专属子命令与 Layer 绑定：挂载 `adr` Layer 激活 `wsctl adr` 并与既有 `wsctl decisions` 互通；挂载 `plans` Layer 激活 `wsctl plans [--all]`；`wsctl index [block|layer]` 统一支持按方向或按层过滤；未挂载对应 Layer 时统一返回退出码 `2`（`WS-CFG-004`）。
    - 新增 `wsctl init --preset repo` 初始化标准代码仓骨架（`preset` 仅为初始化模板，运行时仅识别实际装配的 `layers:` 与 `modules:`）。
 4. **渐进兼容存量知识工作区**：
-   - 未声明 `layers:` 的存量 `.ws.yaml`（如 `data-platform-workspace` 与 `--preset team|project`）100% 沿用既有 `modules:` 路径，保证 L3 全量对拍零回归；同时允许声明 `layers:` 的仓库按需叠加非冲突既有模块（如 `issues`、`diagrams`），并在配置加载阶段通过 `WS-CFG-005` 拦截冲突组合（如同时挂载 `adr` Layer 与 `modules.decisions: true`，或同时挂载 `archive` Layer 与 `modules.archive: true`）。
+   - 未声明 `layers:` 的存量 `.ws.yaml`（如传统多方向知识仓与 `--preset team|project`）100% 沿用既有 `modules:` 路径，保证 L3 全量对拍零回归；同时允许声明 `layers:` 的仓库按需叠加非冲突既有模块（如 `issues`、`diagrams`），并在配置加载阶段通过 `WS-CFG-005` 拦截冲突组合（如同时挂载 `adr` Layer 与 `modules.decisions: true`，或同时挂载 `archive` Layer 与 `modules.archive: true`）。
 
 ## 三 备选方案与否决理由
 
@@ -57,7 +57,7 @@ based_on:
 
 **否决理由**：
 
-1. 现有 `portfolio`、`projects`、`team`、`weekly-draft`、`export` 已通过 `data-platform-workspace` 的 13 组 L3 逐行/字节级对拍验收，强行大爆炸重写风险高、周期长，且对当前代码仓治理诉求无直接增量收益。
+1. 现有 `portfolio`、`projects`、`team`、`weekly-draft`、`export` 已通过参考知识仓的 13 组 L3 逐行/字节级对拍验收，强行大爆炸重写风险高、周期长，且对当前代码仓治理诉求无直接增量收益。
 2. 采用“新标准 Layer 走 `internal/layer` 接口 + 存量 `modules:` 平滑共存并按需叠加”的渐进路线，可在不破坏任何已有对拍的前提下立刻交付价值，后续如需收口老模块也可逐个平滑迁移。
 
 ## 四 影响与同步范围
@@ -66,7 +66,7 @@ based_on:
 
 - **持久契约**：
   - [docs/specs/01-architecture-and-contract.md](../specs/01-architecture-and-contract.md)：补充 `.ws.yaml` `layers:` 契约、规则开关、Core 与 Layer 边界、5 个标准 Layer 与 4 份 `repo-*` Schema、新增规则码（`WS-CFG-005`、`WS-PLAN-001`、`WS-DRIFT-001`）、`internal/layer` 包边界与 CLI 命令树。
-  - [docs/specs/02-acceptance-spec.md](../specs/02-acceptance-spec.md)：补充 Layer 架构 L1–L5 验收矩阵、三仓回归与对拍验收规范（`data-platform-workspace`、`wsctl` 自身、`data-agent`）及故障注入用例。
+  - [docs/specs/02-acceptance-spec.md](../specs/02-acceptance-spec.md)：补充 Layer 架构 L1–L5 验收矩阵、三仓回归与对拍验收规范（全模块知识仓、`wsctl` 自身、5 层参考代码仓）及故障注入用例。
 - **入口与规章**：
   - [AGENTS.md](../../AGENTS.md)：更新包依赖边界与工程不变量（明确 Core/Layer 单向隔离与无跨 Layer 互引）。
   - [README.md](../../README.md)：更新定位描述与完整命令树。

@@ -111,44 +111,29 @@ func sha256File(t *testing.T, path string) [32]byte {
 
 func TestL2BlackBoxWriteLoops(t *testing.T) {
 	repoCopy := t.TempDir()
-	realWorkspace := filepath.Clean("../../data-platform-workspace")
-	useReal := false
-	if _, err := os.Stat(filepath.Join(realWorkspace, ".ws.yaml")); err == nil {
-		copyDirNoGit(t, realWorkspace, repoCopy)
-		useReal = true
-	} else {
-		code, _, stderr := runCLI(t, repoCopy, "init", "--preset", "team", "--today", "2026-12-02")
-		if code != 0 {
-			t.Fatalf("fallback init failed (%d): %s", code, stderr)
-		}
+	code, _, stderr := runCLI(t, repoCopy, "init", "--preset", "team", "--today", "2026-12-02")
+	if code != 0 {
+		t.Fatalf("init team preset failed (%d): %s", code, stderr)
 	}
-
-	ownerArg := "example"
-	partArg1 := "example"
-	partArg2 := "example"
-	scopeArg := "demo"
-	if useReal {
-		ownerArg = "丁顺"
-		partArg1 = "陈敏"
-		partArg2 = "chen-min"
-		scopeArg = "data-foundation"
-	}
-
-	expectedNewID := "ISS-00001"
-	if useReal {
-		entries, err := os.ReadDir(filepath.Join(repoCopy, "issues"))
-		if err != nil {
+	// Seed additional synthetic members so participant dedupe & owner promotion always run.
+	for _, member := range []struct {
+		id   string
+		name string
+	}{
+		{id: "alice-wang", name: "爱丽丝"},
+		{id: "bob-li", name: "鲍勃"},
+	} {
+		yml := fmt.Sprintf("id: %s\nname: %s\nrole: dev\nblocks:\n  - demo\nstatus: active\nupdated: 2026-12-02\nnote: synthetic member\n", member.id, member.name)
+		if err := os.WriteFile(filepath.Join(repoCopy, "team", "people", member.id+".yaml"), []byte(yml), 0644); err != nil {
 			t.Fatal(err)
 		}
-		maxNum := 0
-		for _, ent := range entries {
-			var num int
-			if n, err := fmt.Sscanf(ent.Name(), "ISS-%d.md", &num); err == nil && n == 1 && num > maxNum {
-				maxNum = num
-			}
-		}
-		expectedNewID = fmt.Sprintf("ISS-%05d", maxNum+1)
 	}
+
+	ownerArg := "示例成员"
+	partArg1 := "爱丽丝"
+	partArg2 := "alice-wang"
+	scopeArg := "demo"
+	expectedNewID := "ISS-00001"
 
 	// 1. issue new -> check -> readback
 	newArgs := []string{
@@ -229,22 +214,20 @@ func TestL2BlackBoxWriteLoops(t *testing.T) {
 	}
 
 	// Reopen & participant manipulation
-	if useReal {
-		code, _, stderr = runCLI(t, repoCopy, "--root", repoCopy, "--today", "2026-12-04",
-			"issue", "log", expectedNewID, "重新打开并更换主责",
-			"--status", "in_progress", "--add-participants", "刘嘉叶", "--owner", "陈敏")
-		if code != 0 {
-			t.Fatalf("issue log reopen failed (%d): %s", code, stderr)
-		}
-		rawReopen, _ := os.ReadFile(newIssuePath)
-		sReopen := string(rawReopen)
-		if !strings.Contains(sReopen, "owner: chen-min\n") || !strings.Contains(sReopen, "next_check: 2026-12-11\n") {
-			t.Fatalf("reopen state mismatch:\n%s", sReopen)
-		}
-		// chen-min should not remain in participants
-		if strings.Contains(sReopen, "- chen-min\n") || !strings.Contains(sReopen, "- liu-jiaye\n") {
-			t.Fatalf("participants promote/add mismatch:\n%s", sReopen)
-		}
+	code, _, stderr = runCLI(t, repoCopy, "--root", repoCopy, "--today", "2026-12-04",
+		"issue", "log", expectedNewID, "重新打开并更换主责",
+		"--status", "in_progress", "--add-participants", "鲍勃", "--owner", "爱丽丝")
+	if code != 0 {
+		t.Fatalf("issue log reopen failed (%d): %s", code, stderr)
+	}
+	rawReopen, _ := os.ReadFile(newIssuePath)
+	sReopen := string(rawReopen)
+	if !strings.Contains(sReopen, "owner: alice-wang\n") || !strings.Contains(sReopen, "next_check: 2026-12-11\n") {
+		t.Fatalf("reopen state mismatch:\n%s", sReopen)
+	}
+	// alice-wang should not remain in participants once promoted to owner
+	if strings.Contains(sReopen, "- alice-wang\n") || !strings.Contains(sReopen, "- bob-li\n") {
+		t.Fatalf("participants promote/add mismatch:\n%s", sReopen)
 	}
 
 	// Atomic rejection on bad owner / outside related / bad due

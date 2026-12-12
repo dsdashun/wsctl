@@ -21,7 +21,7 @@ based_on:
 
 1. **包级单测证据**：覆盖每一条 `WS-*` 正反例、解析边界与竞态检查。
 2. **黑盒写路径回读证据**：真实编译 `wsctl` 二进制在隔离临时工作区执行读写命令，写后重新运行 `wsctl check` 并回读文件字节与格式。
-3. **多形态真实仓全量对拍证据**：同时覆盖存量全模块知识仓（`data-platform-workspace` 与旧版 `tools/ws.py` 13 组逐项对拍，保证零回归）与工程代码仓（3 层自举仓 `wsctl` 自身 + 5 层真实代码仓 `data-agent` 与其文档校验规则逐项对拍并做故障注入验证）。
+3. **多形态真实仓全量对拍证据**：同时覆盖存量全模块知识仓（与旧版 `tools/ws.py` 13 组逐项对拍，保证零回归）与工程代码仓（3 层自举仓 `wsctl` 自身 + 5 层参考工程代码仓与其文档校验规则逐项对拍并做故障注入验证）。
 4. **异质组合与故障注入证据**：用单项目精简仓、自定义 Layer 路径覆写仓、跨形态混搭仓（`layers` 叠加 `issues`）验证组合自由度，用损坏输入、路径重叠、循环依赖与循环软链验证不崩溃、不误伤、不写坏原文件。
 
 ### 1.2 阻断级红线（零容忍缺陷）
@@ -99,7 +99,7 @@ based_on:
 
 L3 由两轨并行组成，缺一不可：
 
-#### L3-A：存量全模块知识仓零回归对拍（基准：`data-platform-workspace`）
+#### L3-A：存量全模块知识仓零回归对拍（参考知识工作区）
 
 对拍须选定全模块启用的真实工作区作为基准样本，并在执行时固定 `--today` 参数以保证逾期计算与周报时间窗可复现；具体样本名称、冻结日期与实体基线计数在各期施工计划（`docs/plans/`）中登记。
 
@@ -111,7 +111,7 @@ L3 由两轨并行组成，缺一不可：
 |---|---|---|---|
 | 1 | `--check --today <D>` | `check --today <D>` | 同为退出码 `0`；0 ERROR；WARN 数量与涉及文件/条目语义逐条一致；统计实体计数完全相等 |
 | 2 | `--check --strict --today <D>` | `check --strict --today <D>` | 退出码与当前告警状态一致（无告警同为 `0`，有告警同为 `1`；并固定未来日期验证有告警时同为 `1`） |
-| 3 | `--index` / `--index data-agent` / `--index dbaas` | `index` / `index data-agent` / `index dbaas` | 逐行对比（仅允许白名单第 1 条命令提示差异） |
+| 3 | `--index` / `--index <blockA>` / `--index <blockB>` | `index` / `index <blockA>` / `index <blockB>` | 逐行对比（仅允许白名单第 1 条命令提示差异） |
 | 4 | `--status --today <D>` | `status --today <D>` | 逐行对比（仅允许白名单第 1 条差异） |
 | 5 | `--overview --today <D>` | `overview --today <D>` | 逐行对比（仅允许白名单第 1 条差异） |
 | 6 | `--milestones --today <D>` | `milestones --today <D>` | 逐行对比 |
@@ -136,7 +136,7 @@ L3 由两轨并行组成，缺一不可：
 
 1. **3 层自举吃狗粮（`wsctl` 自身仓库：`specs + adr + plans`）**：
    - 在 `wsctl` 仓根配置 `.ws.yaml`（装配 `specs`、`adr`、`plans`），验证 `wsctl check` 0 ERROR，验证 `wsctl index`、`wsctl status`、`wsctl adr`、`wsctl plans --all` 与仓内真实文档数及状态逐条吻合；验证在 `docs/adr/README.md` 存在手写决策表时 `WS-PATH-002` 准确触发，移除手写表改为 `wsctl adr` 投影说明后复跑转绿。
-2. **5 层真实工程代码仓对拍（基准：`data-agent`，`specs + adr + runbooks + plans + archive`）**：
+2. **5 层工程代码仓对拍（参考 5 层代码仓，`specs + adr + runbooks + plans + archive`）**：
    - 在隔离副本或接入后配置 `.ws.yaml`，与原 `scripts/check-docs.mjs` 的文档门禁能力逐项对照，验证覆盖全部必备文件、5 层 Frontmatter 与命名、相对链接与归档隔离、全平台绝对路径泄露与 ADR 索引防漂移；确认仓内 `demo/`、`scripts/`、`testenv/`、`CLAUDE.md` 软链及随附 `.html` 产物零误报。
    - **隔离副本变异故障注入（Mutation Verification）**：严禁只看真实仓绿灯。必须在真实代码仓的隔离临时副本上人为注入至少 7 类典型缺陷并逐项核对精确 `Code`、`Severity`、`File`、`Line`、`Col`：
      1. Spec 带引号 `updated: "2026-12-12"` -> `WS-DATE-002`
@@ -169,7 +169,7 @@ L3 由两轨并行组成，缺一不可：
 
 ### 3.5 L5：性能、可调试性与跨平台交付验收
 
-1. **冷启动性能**：在 `data-platform-workspace` 与 5 层真实代码仓（`data-agent`）上各连续运行 10 次 `wsctl check`，冷启动与中位耗时均须小于 `100ms`（目标小于 `30ms`）。
+1. **冷启动性能**：在全模块知识工作区与 5 层工程代码仓上各连续运行 10 次 `wsctl check`，冷启动与中位耗时均须小于 `100ms`（目标小于 `30ms`）。
 2. **可调试性核验**：
    - 在知识仓与代码仓分别执行 `wsctl check --format json`，输出须能直接被 `jq` 解析，且顶层至少包含 `schema_version`、`root`、`summary`、`diagnostics`（每项含 `severity`、`code`、`file`、`line`、`col`、`message`）字段。
    - 执行 `wsctl check --verbose`，`stderr` 必须输出命中的 `.ws.yaml` 路径、启用模块/挂载 Layer 清单、扫描文件数与各阶段耗时。

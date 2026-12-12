@@ -168,11 +168,11 @@ internal/
   5. 同提交更新第四节所列 Spec 与 `README.md`、`AGENTS.md`。
 - **准出门禁**：
   - `go test -race ./...` 全绿，覆盖裸日期引号（`WS-DATE-002`）、未知字段（`WS-SCHEMA-007`）、JSON Pointer 精确行列号与 `wsctl schema` 导出。
-  - 在 `data-platform-workspace` 上运行 `make parity` 确认 13 组对拍全部 PASS，且 `wsctl check` 中位耗时仍小于 `100ms`。
+  - 在基准知识工作区上运行 `make parity` 确认 13 组对拍全部 PASS，且 `wsctl check` 中位耗时仍小于 `100ms`。
 
 ### Phase 2：全量 8 实体迁移与存量真实仓字段审计
 
-- **前置审计**：在开启 `additionalProperties: false` 前，先用测试脚本扫一遍 `data-platform-workspace` 与 `testdata/` 全量实体文件的 frontmatter 键集合，核对是否存在合法但此前未登记的字段，逐一确认是纳入 Schema 可选字段还是修正存量文件。
+- **前置审计**：在开启 `additionalProperties: false` 前，先用测试脚本扫一遍基准知识工作区与 `testdata/` 全量实体文件的 frontmatter 键集合，核对是否存在合法但此前未登记的字段，逐一确认是纳入 Schema 可选字段还是修正存量文件。
 - **交付内容**：
   1. 落地其余 6 份内置 Schema：`doc.schema.json`、`project.schema.json`、`block-status.schema.json`（含嵌套 `milestones` 对象数组）、`decision.schema.json`、`archive.schema.json`（含 `if/then` 条件必填）、`person.schema.json`。
   2. 将剩余 5 个 loader（`docs.go`、`portfolio.go`、`decisions.go`、`archive.go`、`people.go`）统一接入 `internal/schema` 并完成瘦身。
@@ -204,7 +204,7 @@ internal/
 |---|---|---|---|
 | **L1 单元测试与契约门禁** | `make test`（`go test -count=1 -race ./...`） | 全部包（含 `internal/schema` 单测与 `contract_test.go` 防漂移校验、`internal/loader`、`e2e`）全通过，0 竞态 | 通过 |
 | **L2 & L4 黑盒验收** | `go test -v -count=1 ./e2e/...` | `TestL2BlackBoxWriteLoops`、`TestL4HeterogeneousAndFaultInjection`、`TestL2AndL4SchemaCommandAndStrictFields`（含 `team` 脚手架、`wsctl schema` 导出/回退/仓外拦截、`WS-SCHEMA-007` 精准行列定位）全通过 | 通过 |
-| **L3 真实工作区全量对拍** | `make parity`（13 组命令对拍 `data-platform-workspace`） | 13 组全部 `PASS`（35 人员、5 方向、6 里程碑、4 项目、8 决策/ADR、13 活跃事项、4 图源、5 参考原文、2 归档；0 ERROR，14 导出文件与 BOM CSV 一致） | 通过 |
+| **L3 真实工作区全量对拍** | `make parity`（13 组命令对拍基准知识工作区） | 13 组全部 `PASS`（35 人员、5 方向、6 里程碑、4 项目、8 决策/ADR、13 活跃事项、4 图源、5 参考原文、2 归档；0 ERROR，14 导出文件与 BOM CSV 一致） | 通过 |
 | **L5 性能与跨平台交付** | 10 次 `wsctl check` 计时、`--format json \| jq`、`--verbose`、`make build-all` | 首次 `53.9 ms`、中位 `50.9 ms`、最大 `60.6 ms`（均 `< 100ms`）；`--verbose` 报告 `md_files=84 total=46.125ms`；`linux/amd64` (`4.7M`)、`darwin/arm64` (`4.6M`)、`windows/amd64` (`4.9M`) 零 CGo 构建全通过 | 通过 |
 
 全部 Phase 1 至 Phase 3 交付物与 L1 至 L5 验收门禁已收口完成，本计划原地冻结留痕。
