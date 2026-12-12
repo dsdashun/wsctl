@@ -1,0 +1,14 @@
+schema_version: 1
+min_cli_version: "0.2.0"
+workspace:
+  name: 工程仓库
+layers:
+  - id: specs
+  - id: adr
+  - id: runbooks
+  - id: plans
+  - id: archive
+rules:
+  forbid_manual_index_globs: [docs/README.md, docs/adr/README.md]
+governance:
+  required_docs: [AGENTS.md, docs/README.md, docs/specs/00-architecture.md, docs/adr/README.md]

@@ -1,4 +1,4 @@
-VERSION ?= 0.1.0
+VERSION ?= 0.2.0
 COMMIT  ?= $(shell git rev-parse --short HEAD 2>/dev/null || echo local)
 LDFLAGS := -s -w -X github.com/dsdashun/wsctl/internal/cli.Version=$(VERSION) -X github.com/dsdashun/wsctl/internal/cli.Commit=$(COMMIT)
 

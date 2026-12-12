@@ -50,6 +50,9 @@ func firstDocstringLine(pyPath string) string {
 }
 
 func RenderCatalog(cfg *config.Config, ws *model.Workspace, targetBlock string) string {
+	if cfg.HasLayers() {
+		return renderLayerCatalog(cfg, ws, targetBlock)
+	}
 	nameMap := peopleNameMap(ws.People)
 	names := blockNamesMap(ws.Blocks)
 

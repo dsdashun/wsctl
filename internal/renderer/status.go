@@ -11,6 +11,9 @@ import (
 )
 
 func RenderStatus(cfg *config.Config, ws *model.Workspace) string {
+	if cfg.HasLayers() {
+		return renderLayerStatus(cfg, ws)
+	}
 	nameMap := peopleNameMap(ws.People)
 	names := blockNamesMap(ws.Blocks)
 

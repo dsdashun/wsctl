@@ -42,6 +42,6 @@ func newInitCmd(app *appCtx) *cobra.Command {
 			return nil
 		},
 	}
-	cmd.Flags().StringVar(&preset, "preset", "project", "工作区预设模板（team | project）")
+	cmd.Flags().StringVar(&preset, "preset", "project", "工作区预设模板（team | project | repo）")
 	return cmd
 }

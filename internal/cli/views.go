@@ -40,8 +40,8 @@ func appStdout(a *appCtx) interface{ Write([]byte) (int, error) } {
 
 func newIndexCmd(app *appCtx) *cobra.Command {
 	return &cobra.Command{
-		Use:   "index [block]",
-		Short: "实时投影全仓或指定方向的文件地图",
+		Use:   "index [block|layer]",
+		Short: "实时投影全仓、指定方向或 Layer 的文件地图",
 		Args:  cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			cfg, ws, col, _, timings, err := app.loadChecked(true)
@@ -50,12 +50,18 @@ func newIndexCmd(app *appCtx) *cobra.Command {
 			}
 			target := ""
 			if len(args) == 1 {
-				if err := cfg.RequireModule("portfolio"); err != nil {
-					return err
-				}
 				target = args[0]
-				if target != "ALL" && !cfg.HasBlock(target) {
-					return &ExitError{Code: 2, Msg: fmt.Sprintf("ERROR 未知方向 ID：%s", target)}
+				if cfg.HasLayers() {
+					if err := cfg.RequireLayer(target); err != nil {
+						return err
+					}
+				} else {
+					if err := cfg.RequireModule("portfolio"); err != nil {
+						return err
+					}
+					if target != "ALL" && !cfg.HasBlock(target) {
+						return &ExitError{Code: 2, Msg: fmt.Sprintf("ERROR 未知方向 ID：%s", target)}
+					}
 				}
 			}
 			t0 := time.Now()
@@ -206,16 +212,20 @@ func newTeamCmd(app *appCtx) *cobra.Command {
 
 func newDecisionsCmd(app *appCtx) *cobra.Command {
 	return &cobra.Command{
-		Use:   "decisions",
-		Short: "输出根级决策与方向级 ADR 总索引",
-		Args:  cobra.NoArgs,
+		Use:     "decisions",
+		Aliases: []string{"adr"},
+		Short:   "输出根级决策与方向级 ADR 总索引",
+		Args:    cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			cfg, ws, col, _, timings, err := app.loadChecked(true)
 			if err != nil {
 				return err
 			}
-			if err := cfg.RequireModule("decisions"); err != nil {
-				return err
+			if _, mounted := cfg.LayerMount("adr"); !mounted && !cfg.Modules.Decisions {
+				if cfg.HasLayers() || cmd.CalledAs() == "adr" {
+					return cfg.RequireLayer("adr")
+				}
+				return cfg.RequireModule("decisions")
 			}
 			t0 := time.Now()
 			out := renderer.RenderDecisions(cfg, ws, false)
@@ -239,6 +249,9 @@ func newWeeklyDraftCmd(app *appCtx) *cobra.Command {
 				return err
 			}
 			t0 := time.Now()
+			if cfg.HasLayers() {
+				return cfg.RequireModule("portfolio")
+			}
 			out := renderer.RenderWeeklyDraft(cfg, ws, col.Warnings(), today)
 			app.printVerbose(cfg, ws, timings, "render", time.Since(t0))
 			if err := app.printView("weekly-draft", out); err != nil {

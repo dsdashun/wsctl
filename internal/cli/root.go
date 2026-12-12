@@ -17,7 +17,7 @@ import (
 )
 
 var (
-	Version = "0.1.0"
+	Version = "0.2.0"
 	Commit  = "local"
 )
 
@@ -91,6 +91,7 @@ func newRootCmd(app *appCtx) *cobra.Command {
 		newEngagementsCmd(app),
 		newTeamCmd(app),
 		newDecisionsCmd(app),
+		newPlansCmd(app),
 		newWeeklyDraftCmd(app),
 		newExportCmd(app),
 		newIssueCmd(app),
@@ -201,6 +202,13 @@ func (a *appCtx) printVerbose(cfg *config.Config, ws *model.Workspace, timings *
 		return
 	}
 	total := time.Since(timings.totalStart)
+	if cfg.HasLayers() {
+		mounts := make([]string, 0, len(cfg.Layers))
+		for _, mount := range cfg.Layers {
+			mounts = append(mounts, mount.ID+"="+mount.Path)
+		}
+		fmt.Fprintf(a.stderr, "[verbose] layers=%s\n", strings.Join(mounts, ","))
+	}
 	fmt.Fprintf(
 		a.stderr,
 		"[verbose] config=%s modules=%s md_files=%d cfg=%s load=%s validate=%s %s=%s total=%s\n",

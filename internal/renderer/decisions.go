@@ -9,6 +9,9 @@ import (
 )
 
 func RenderDecisions(cfg *config.Config, ws *model.Workspace, fromSubdir bool) string {
+	if _, ok := cfg.LayerMount("adr"); ok {
+		return renderLayerCatalog(cfg, ws, "adr")
+	}
 	names := blockNamesMap(ws.Blocks)
 	prefix := ""
 	if fromSubdir {

@@ -108,6 +108,13 @@ func ExportAll(cfg *config.Config, ws *model.Workspace, outDir string, checkOnly
 		markdown bool
 	}
 	var entries []viewEntry
+	if cfg.HasLayers() {
+		entries = append(entries, viewEntry{"INDEX.md", RenderCatalog(cfg, ws, ""), true})
+		if _, ok := cfg.LayerMount("adr"); ok {
+			body := absolutizeLinks(cfg.Root, RenderDecisions(cfg, ws, false), "INDEX.md", generated)
+			entries = append(entries, viewEntry{"docs/adr/INDEX.md", body, false})
+		}
+	}
 
 	if cfg.Modules.Portfolio {
 		entries = append(entries,

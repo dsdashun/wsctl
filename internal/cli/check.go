@@ -2,6 +2,7 @@ package cli
 
 import (
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/spf13/cobra"
@@ -47,9 +48,29 @@ func newCheckCmd(app *appCtx) *cobra.Command {
 					fmt.Fprintln(app.stdout, d.String())
 				}
 				s := ws.Summary
-				fmt.Fprintf(app.stdout,
-					"人员 %d，方向 %d，里程碑 %d，客户项目 %d，决策与 ADR %d，重点事项 %d 活跃 / %d 总计，图源 %d，参考原文 %d，归档 %d。\n",
-					s.People, s.Blocks, s.Milestones, s.Projects, s.Decisions, s.IssuesActive, s.IssuesTotal, s.Diagrams, s.References, s.Archive)
+				if cfg.HasLayers() {
+					parts := make([]string, 0, len(cfg.Layers)+2)
+					for _, mount := range cfg.Layers {
+						count := fmt.Sprintf("%s %d", mount.Title, s.Layers[mount.ID])
+						if mount.ID == "plans" {
+							count += fmt.Sprintf("（活跃 %d）", s.PlansActive)
+						}
+						parts = append(parts, count)
+					}
+					if cfg.Modules.Issues {
+						parts = append(parts, fmt.Sprintf("重点事项 %d 活跃 / %d 总计", s.IssuesActive, s.IssuesTotal))
+					}
+					if cfg.Modules.Diagrams {
+						parts = append(parts, fmt.Sprintf("图源 %d", s.Diagrams))
+					}
+					if len(parts) != 0 {
+						fmt.Fprintln(app.stdout, strings.Join(parts, "，")+"。")
+					}
+				} else {
+					fmt.Fprintf(app.stdout,
+						"人员 %d，方向 %d，里程碑 %d，客户项目 %d，决策与 ADR %d，重点事项 %d 活跃 / %d 总计，图源 %d，参考原文 %d，归档 %d。\n",
+						s.People, s.Blocks, s.Milestones, s.Projects, s.Decisions, s.IssuesActive, s.IssuesTotal, s.Diagrams, s.References, s.Archive)
+				}
 				app.printVerbose(cfg, ws, timings, "format", time.Since(tRenderStart))
 				if app.strict && col.HasWarnings() {
 					fmt.Fprintf(app.stderr, "严格模式失败：存在 %d 条提醒。\n", len(col.Warnings()))

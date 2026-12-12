@@ -15,7 +15,7 @@ import (
 func TestInitPresetsPassValidationCleanly(t *testing.T) {
 	today := time.Date(2026, 12, 2, 0, 0, 0, 0, time.UTC)
 
-	for _, preset := range []string{"project", "team"} {
+	for _, preset := range []string{"project", "team", "repo"} {
 		t.Run(preset, func(t *testing.T) {
 			dir := t.TempDir()
 			if err := Init(dir, preset, today); err != nil {
@@ -26,7 +26,7 @@ func TestInitPresetsPassValidationCleanly(t *testing.T) {
 				t.Fatal("expected second Init to refuse overwriting existing .ws.yaml")
 			}
 
-			cfg, err := config.Load(dir, "0.1.0")
+			cfg, err := config.Load(dir, "0.2.0")
 			if err != nil {
 				t.Fatalf("config.Load failed: %v", err)
 			}

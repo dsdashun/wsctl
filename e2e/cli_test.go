@@ -545,3 +545,68 @@ func TestL2AndL4SchemaCommandAndStrictFields(t *testing.T) {
 		t.Fatalf("expected WS-SCHEMA-007 at 00-charter.md:6:1 in diagnostics, got %+v", report.Diagnostics)
 	}
 }
+
+func TestRepoPresetBlackBox(t *testing.T) {
+	root, out := t.TempDir(), t.TempDir()
+	run := func(want int, args ...string) string {
+		t.Helper()
+		code, stdout, stderr := runCLI(t, root, args...)
+		if code != want {
+			t.Fatalf("%v: exit %d, want %d\n%s%s", args, code, want, stdout, stderr)
+		}
+		return stdout + stderr
+	}
+	run(0, "init", "--preset", "repo")
+	run(0, "check", "--strict")
+	put := func(rel, content string) {
+		t.Helper()
+		file := filepath.Join(root, rel)
+		if err := os.MkdirAll(filepath.Dir(file), 0755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(file, []byte(content), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	header := "---\ntitle: Example\nsummary: Example\n"
+	plan := header + "doc_type: plan\nplan_status: active\ncreated: 2026-12-01\nupdated: 2026-12-02\nbased_on: [docs/specs/00-architecture.md]\n---\n"
+	planPath := "docs/plans/20261201-work.md"
+	put(planPath, plan)
+	put("docs/specs/00-architecture.md", header+"doc_type: spec\nupdated: 2026-12-01\n---\n")
+	put("docs/runbooks/release.md", header+"doc_type: runbook\nupdated: 2026-12-01\n---\n")
+	put("docs/archive/old.md", header+"doc_type: archive\nstatus: archived\nupdated: 2026-12-01\n---\n")
+	put("docs/adr/0001-example.md", header+"doc_type: adr\nid: \"0001\"\ndate: 2026-12-01\ndecision_status: accepted\nsupersedes: []\nsuperseded_by: ''\n---\n")
+	put("packages/foo/README.md", "[Ignored link](missing.md)\n")
+	if err := os.Symlink("AGENTS.md", filepath.Join(root, "CLAUDE.md")); err != nil {
+		t.Logf("symlink unavailable: %v", err)
+	}
+	run(0, "check", "--strict")
+	for _, args := range [][]string{{"index"}, {"index", "specs"}, {"index", "plans"}, {"status"}, {"plans"}, {"plans", "--all"}, {"export", "--out", out}, {"export", "--out", out, "--check"}} {
+		run(0, args...)
+	}
+	if run(0, "adr") != run(0, "decisions") {
+		t.Fatal("adr and decisions outputs differ")
+	}
+	for _, args := range [][]string{{"team"}, {"overview"}, {"milestones"}, {"engagements"}, {"weekly-draft"}, {"index", "unmounted"}} {
+		if actual := run(2, args...); !strings.Contains(actual, "WS-CFG-004") {
+			t.Fatalf("%v: %s", args, actual)
+		}
+	}
+	run(2, "export", "--out", filepath.Join(root, "export"))
+	if _, err := os.Stat(filepath.Join(root, "export")); !os.IsNotExist(err) {
+		t.Fatalf("unexpected in-repo export: %v", err)
+	}
+	put("docs/specs/00-architecture.md", header+"doc_type: spec\nupdated: 2026-12-12\n---\n")
+	for _, args := range [][]string{{"check"}, {"status"}, {"plans"}} {
+		if got := run(0, args...); !strings.Contains(got, "WS-DRIFT-001") {
+			t.Fatalf("%v: drift missing: %s", args, got)
+		}
+	}
+	run(1, "check", "--strict")
+	put(planPath, strings.Replace(plan, "plan_status: active", "plan_status: completed", 1))
+	run(0, "check", "--strict")
+	put(".ws.yaml", "schema_version: 1\nmin_cli_version: 0.2.0\nlayers: [{id: specs, path: docs/specs}]\ngovernance: {docs_root: ''}\n")
+	if got := run(2, "plans"); !strings.Contains(got, "WS-CFG-004") {
+		t.Fatal(got)
+	}
+}

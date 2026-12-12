@@ -14,8 +14,8 @@ import (
 var templateFS embed.FS
 
 func Init(targetDir, preset string, today time.Time) error {
-	if preset != "project" && preset != "team" {
-		return fmt.Errorf("未知 preset：%q（可选 team 或 project）", preset)
+	if preset != "project" && preset != "team" && preset != "repo" {
+		return fmt.Errorf("未知 preset：%q（可选 team、project 或 repo）", preset)
 	}
 	absTarget, err := filepath.Abs(targetDir)
 	if err != nil {
