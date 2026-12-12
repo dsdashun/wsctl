@@ -3,6 +3,7 @@ package validator
 import (
 	"fmt"
 	"io/fs"
+	"path"
 	"path/filepath"
 	"sort"
 	"strings"
@@ -23,6 +24,12 @@ func GeneratedPaths(cfg *config.Config, blocks []model.Block) map[string]bool {
 		"issues/INDEX.md":         true,
 		"issues/BY_MEMBER.md":     true,
 		"archive/INDEX.md":        true,
+	}
+	if cfg.HasLayers() {
+		paths["INDEX.md"] = true
+		if mount, ok := cfg.LayerMount("adr"); ok {
+			paths[path.Join(mount.Path, "INDEX.md")] = true
+		}
 	}
 	for _, b := range blocks {
 		paths[fmt.Sprintf("portfolio/%s/INDEX.md", b.Block)] = true

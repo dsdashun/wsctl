@@ -244,14 +244,16 @@ func newWeeklyDraftCmd(app *appCtx) *cobra.Command {
 		Short: "汇总近期进展与逾期提醒，输出周报底稿",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			cfg, ws, col, today, timings, err := app.loadChecked(true)
+			cfg, ws, col, today, timings, err := app.loadChecked(true, func(cfg *config.Config) error {
+				if cfg.HasLayers() {
+					return &config.ConfigError{Code: "WS-CFG-004", Msg: "weekly-draft 仅适用于知识工作区，不支持 layers 装配仓库"}
+				}
+				return nil
+			})
 			if err != nil {
 				return err
 			}
 			t0 := time.Now()
-			if cfg.HasLayers() {
-				return cfg.RequireModule("portfolio")
-			}
 			out := renderer.RenderWeeklyDraft(cfg, ws, col.Warnings(), today)
 			app.printVerbose(cfg, ws, timings, "render", time.Since(t0))
 			if err := app.printView("weekly-draft", out); err != nil {

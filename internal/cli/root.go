@@ -120,7 +120,7 @@ type runTimings struct {
 	totalStart  time.Time
 }
 
-func (a *appCtx) loadAndValidate(validateAll bool) (*config.Config, *model.Workspace, *diag.Collector, time.Time, *runTimings, error) {
+func (a *appCtx) loadAndValidate(validateAll bool, configChecks ...func(*config.Config) error) (*config.Config, *model.Workspace, *diag.Collector, time.Time, *runTimings, error) {
 	t0 := time.Now()
 	today, err := a.parseToday()
 	if err != nil {
@@ -143,6 +143,11 @@ func (a *appCtx) loadAndValidate(validateAll bool) (*config.Config, *model.Works
 	cfg, err := config.Load(rootDir, Version)
 	if err != nil {
 		return nil, nil, nil, time.Time{}, nil, err
+	}
+	for _, check := range configChecks {
+		if err := check(cfg); err != nil {
+			return nil, nil, nil, time.Time{}, nil, err
+		}
 	}
 	tCfg := time.Since(t0)
 
@@ -175,8 +180,8 @@ func (a *appCtx) loadAndValidate(validateAll bool) (*config.Config, *model.Works
 	return cfg, ws, col, today, timings, nil
 }
 
-func (a *appCtx) loadChecked(validateAll bool) (*config.Config, *model.Workspace, *diag.Collector, time.Time, *runTimings, error) {
-	cfg, ws, col, today, timings, err := a.loadAndValidate(validateAll)
+func (a *appCtx) loadChecked(validateAll bool, configChecks ...func(*config.Config) error) (*config.Config, *model.Workspace, *diag.Collector, time.Time, *runTimings, error) {
+	cfg, ws, col, today, timings, err := a.loadAndValidate(validateAll, configChecks...)
 	if err != nil {
 		return nil, nil, nil, time.Time{}, nil, err
 	}

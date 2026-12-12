@@ -640,16 +640,19 @@ func TestLayerCombinationsAndFaults(t *testing.T) {
 	run(0, "ISS-00001", "issue", "log", "1", "Completed", "--status", "done")
 	run(0, "暂无施工计划", "plans")
 	run(0, "校验通过", "check", "--strict")
+	run(2, "[WS-CFG-004] weekly-draft 仅适用于知识工作区，不支持 layers 装配仓库", "weekly-draft")
 
 	opts := "layers: [{id: specs, path: architecture, title: Custom specs}, {id: adr, path: decisions-adr}, {id: archive, path: legacy}]\nrules: {forbid_manual_index_globs: [README.md]}\ngovernance: {required_docs: [README.md]}\n"
 	put(".ws.yaml", version+opts)
 	put("README.md", "| [Architecture](architecture/) |\n")
 	put("architecture/contract.md", base+"doc_type: spec\n---\n[Archive](../legacy/)\n")
-	put("legacy/old.md", base+"doc_type: archive\nstatus: archived\n---\n")
+	put("legacy/old.md", base+"doc_type: archive\nstatus: archived\n---\n/Users/example/work\n")
 	run(0, "Custom specs", "index", "specs")
 	run(0, "校验通过", "check", "--strict")
 	put("architecture/contract.md", base+"doc_type: spec\n---\n[Old](../legacy/old.md)\n")
 	run(1, "WS-LINK-003", "check")
+	put("architecture/contract.md", base+"doc_type: spec\nbased_on: [legacy/old.md]\n---\n")
+	run(1, "WS-LINK-004", "check")
 	put("architecture/contract.md", base+"doc_type: spec\n---\n")
 	put("README.md", "| [Spec](architecture/contract.md) |\n")
 	run(1, "WS-PATH-002", "check")
@@ -660,6 +663,7 @@ func TestLayerCombinationsAndFaults(t *testing.T) {
 	run(0, "校验通过", "check", "--strict")
 	put("architecture/contract.md", "---\ninvalid: [\n---\n")
 	run(1, "architecture/contract.md", "check")
+	run(2, "[WS-CFG-004] weekly-draft 仅适用于知识工作区，不支持 layers 装配仓库", "weekly-draft")
 	for _, cfg := range []string{
 		"layers: [{id: unknown}]\n",
 		"layers: [{id: specs}, {id: specs}]\n",

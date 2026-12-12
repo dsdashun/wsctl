@@ -74,3 +74,74 @@ func TestLayerInvariantDiagnostics(t *testing.T) {
 		})
 	}
 }
+
+func TestInvalidADRRetainsValidFields(t *testing.T) {
+	cfg := &config.Config{Root: t.TempDir()}
+	mount, _ := config.StandardLayer("adr")
+	dir := filepath.Join(cfg.Root, mount.Path)
+	if err := os.MkdirAll(dir, 0755); err != nil {
+		t.Fatal(err)
+	}
+	const start = "---\ntitle: Example\nsummary: Example\ndoc_type: adr\n"
+	for file, fields := range map[string]string{
+		"0001-old.md": "id: '0001'\ndecision_status: superseded\ndate: 2026-12-01\nsupersedes: []\nsuperseded_by: 0002-new.md\nstatuz: typo\nbased_on: [docs/specs/contract.md]\n",
+		"0002-new.md": "id: '0002'\ndecision_status: accepted\ndate: 2026-12-12\nsupersedes: [0001-old.md]\nsuperseded_by: ''\n",
+	} {
+		if err := os.WriteFile(filepath.Join(dir, file), []byte(start+fields+"---\n"), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	plugin, _ := (Registry{}).Lookup("adr")
+	col := diag.NewCollector()
+	docs, decisions := plugin.Load(cfg, mount, schema.NewSet(cfg), col)
+	got := col.All()
+	if len(got) != 1 || got[0].Code != "WS-SCHEMA-007" || got[0].File != "docs/adr/0001-old.md" || got[0].Line != 10 || got[0].Col != 1 {
+		t.Errorf("expected only the misspelled-field diagnostic, got %v", got)
+	}
+	if len(decisions) != 2 || !decisions[0].HasDate || len(docs) != 2 || len(docs[0].BasedOn) != 1 || docs[0].BasedOn[0].Path != "docs/specs/contract.md" {
+		t.Errorf("valid metadata was dropped: docs=%+v decisions=%+v", docs, decisions)
+	}
+}
+
+func TestInvalidLayerFieldsDoNotInventDatesOrReferences(t *testing.T) {
+	for _, tc := range []struct {
+		layer, file, body, want string
+	}{
+		{"adr", "0001-example.md", "doc_type: adr\ndecision_status: accepted\nsupersedes: []\nsuperseded_by: ''\ndate: '2026-12-12'\n", "WS-DATE-002"},
+		{"plans", "20261212-example.md", "doc_type: plan\nplan_status: active\ncreated: 2026-12-12\nupdated: '2026-12-12'\nbased_on: [valid.md, {bad: value}]\n", "WS-DATE-002"},
+	} {
+		t.Run(tc.layer, func(t *testing.T) {
+			cfg := &config.Config{Root: t.TempDir()}
+			mount, _ := config.StandardLayer(tc.layer)
+			dir := filepath.Join(cfg.Root, mount.Path)
+			if err := os.MkdirAll(dir, 0755); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(dir, tc.file), []byte("---\ntitle: Example\nsummary: Example\n"+tc.body+"---\n"), 0600); err != nil {
+				t.Fatal(err)
+			}
+			plugin, _ := (Registry{}).Lookup(tc.layer)
+			col := diag.NewCollector()
+			docs, decisions := plugin.Load(cfg, mount, schema.NewSet(cfg), col)
+			if len(docs) != 1 || !docs[0].Updated.IsZero() {
+				t.Fatalf("expected a document with no valid update date, got %+v", docs)
+			}
+			if tc.layer == "adr" && (len(decisions) != 1 || decisions[0].HasDate) {
+				t.Errorf("unexpected decision dates: %+v", decisions)
+			}
+			if tc.layer == "plans" && (len(docs[0].BasedOn) != 1 || docs[0].BasedOn[0].Path != "valid.md") {
+				t.Errorf("expected to retain only valid based_on references, got %+v", docs[0].BasedOn)
+			}
+			found := false
+			for _, item := range col.All() {
+				found = found || item.Code == tc.want
+				if item.Code == "WS-DATE-004" {
+					t.Errorf("logical date check used an invalid date: %+v", item)
+				}
+			}
+			if !found {
+				t.Errorf("expected %s, got %v", tc.want, col.All())
+			}
+		})
+	}
+}

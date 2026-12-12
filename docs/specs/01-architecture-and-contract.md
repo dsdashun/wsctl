@@ -346,13 +346,13 @@ governance:
 2. **链接检查跳过代码块与行内代码**：扫描 Markdown 链接前必须先剥离 fenced code block（` ```...``` `）；在 `layers` 仓中同步剥离行内代码（`` `...` ``）并对目标路径做 URL 解码与可选链接标题剥离；跳过 `http://`、`https://`、`mailto:` 与纯页内锚点 `#...`；禁止跳出仓库根目录；归档隔离按角色执行：传统仓所有非 `archive/` 活动页禁止链接 `archive/` 内容页（豁免 `archive/INDEX.md`、`archive/README.md`），`layers` 仓所有 `role: active` 层（如 `specs`、`runbooks`）禁止链接 `role: historical` 层（如 `archive`）内容页（允许链接目录入口如 `archive/` 与 `archive/README.md`；`record` 角色层如已收口 `plans` 允许历史追溯引用）。
 3. **变更记录检查**：仅在 `rules.require_changelog` 为 `true` 时执行。排除 fenced code block 后检查存在 `rules.changelog_heading`（默认 `## 变更记录`），表头前 3 列必须为 `["日期", "变更", "依据"]`，至少 1 条数据行，日期严格按倒序排列，且首行日期必须等于 frontmatter 中的 `updated`。豁免范围：`references/` 非 `README.md` 与 `issues/ISS-NNNNN.md` 跳过变更记录检查。
 4. **图源更新时间计算优先级**：`diagram_updated_date` 按三级回退计算：先判断工作区存在 `.git` 且该文件 `git status --porcelain -- <relpath>` 无未提交修改时，取 `git log -1 --format=%cs -- <relpath>`；否则对 `.drawio` 提取 `<mxfile ... modified="YYYY-MM-DD...">`；最后回退到文件 `mtime` 日期。
-5. **受控扫描边界与软链去重（`layers` 仓）**：配置了 `layers:` 时，不再全仓扫描所有 `.md`，受控文档集合精确收敛为：各已挂载 Layer 路径下的 `.md` + `governance.required_docs` + `governance.extra_docs` + 叠加传统模块目录（如 `issues/`），避免误伤 `packages/`、`demo/`、`testdata/`、`vendor/` 等代码或样例目录。若 `governance.docs_root` 非空（默认当存在 `docs/<subpath>` Layer 时为 `"docs"`），则扫描 `docs_root` 下未归属于任何已挂载 Layer 且不在 `no_frontmatter_globs` 中的孤立 `.md` 并报 `WS-SCHEMA-004`；非 `.md` 随附产物（如 `.html`、图片）自动放行但可作为有效链接目标。扫描与目录遍历时通过真实路径（`filepath.EvalSymlinks`）对符号链接去重并防止循环软链死循环（如 `CLAUDE.md -> AGENTS.md`）。
+5. **受控扫描边界与软链去重（`layers` 仓）**：受控文档集合为各已挂载 Layer 路径下的 `.md`、`governance.required_docs`、`governance.extra_docs` 与叠加传统模块目录（如 `issues/`）内的文档。若 `governance.docs_root` 非空（存在 `docs/<subpath>` 挂载时默认为 `"docs"`），则扫描该目录下未归属于已挂载 Layer 且未命中 `no_frontmatter_globs` 的孤立 `.md`，报 `WS-SCHEMA-004`。遍历跳过以 `.` 开头的子目录，直接配置为扫描根的目录仍可遍历。随附产物（如 HTML、图片）可作为链接目标。扫描通过真实路径（`filepath.EvalSymlinks`）对软链去重，并处理循环软链。
 6. **`based_on` 单向依赖 DAG 与活跃计划契约漂移**：
    - 各 Layer 将文档的 `based_on`（仓根相对路径列表）与 `updated`（ADR 取 `date`）统一暴露给 Core。
    - Core 校验每条 `based_on` 不得跳出仓根且目标文件必须存在；`role != historical` 文档的 `based_on` 不得指向 `historical` 层内容页；全图执行 DFS 环检，发现循环依赖报 `WS-LINK-004`（ERROR）。
    - 对 `plans` 层中 `plan_status: active` 的文档，若其 `based_on` 任一上游文档的 `updated`（ADR 为 `date`）严格晚于该计划的 `updated`，报 `WS-DRIFT-001`（WARN），并在 `wsctl status` 与 `wsctl plans` 中醒目标注。
 7. **全平台本机绝对路径拦截（`WS-PATH-001`）**：
-   - 在 `layers` 仓中，对受控文档（排除 `historical` 层）剥离 fenced code 后拦截 `/Users/<user>`、`/home/<user>`、`/mnt/<drive>/`、`~/<path>`、`/tmp/<path>`、`C:\Users\<user>`（要求紧跟真实路径段，自动放行 `<placeholder>` 占位符与规范文档中的裸前缀如 `/Users/`）。传统无 `layers` 仓保持既有正则与扫描语义以确保 L3 零回归。
+   - 在 `layers` 仓中，剥离 fenced code 后，对 `historical` 层以外的受控文档只拦截实名路径 `/Users/<user>`、`/home/<user>`、`C:\Users\<user>` 及宿主盘符挂载路径 `/mnt/<drive>/`。路径前缀按大小写匹配，盘符接受大小写 ASCII 字母，用户名首字符须匹配 `[A-Za-z0-9_]`。放行 REST 路由 `/users/me`、通用 `~/` 和 `/tmp/` 路径、占位符、省略号及裸前缀。传统知识工作区沿用既有正则与扫描语义。
 8. **禁止手写索引表检测（`WS-PATH-002`）**：
    - 对命中 `rules.forbid_manual_index_globs` 的说明页（如 `docs/README.md`、`docs/adr/README.md`）：传统仓保持检查 `## 当前文档`（及可选 `forbid_manual_index_headings`）；配置了 `layers:` 时，剥离 fenced code 与行内代码后，凡在 Markdown 表格行（以 `|` 开头）中直接出现指向任意已挂载 Layer 下非 `README.md` 文档文件的相对链接即报 `WS-PATH-002`（仍允许在分层说明表中链接目录入口如 `[specs/](specs/)` 或 `README.md`），同时叠加检查 `forbid_manual_index_headings`。
 
@@ -461,7 +461,7 @@ flowchart LR
 关键架构纪律：
 
 1. **零全局可变状态**：`diag.Collector` 由命令入口创建后显式传入 `layer`、`loader`、`validator`、`mutate`；`renderer` 仅接收只读 `*model.Workspace` 与配置/诊断快照，禁止任何包级 `var errors []string`。编译期 `layer.Registry` 仅暴露不可变只读元信息与无状态插件实例。
-2. **Core 与 Layer 严格正交**：不同 Layer 实现之间禁止互相导入或直接读取他层目录；各 Layer 仅通过标准化 `model.LayerDoc` 元数据（路径、层 ID、角色、状态、更新日期、`based_on`）向 Core 上报，跨层链接、归档隔离、`based_on` DAG 环检与契约漂移统一由 `validator` 执行。
+2. **Core 与 Layer 严格正交**：不同 Layer 实现之间禁止互相导入或直接读取他层目录。各 Layer 通过标准化 `model.LayerDoc` 元数据向 Core 上报。frontmatter 可解析时，Schema 诊断与仍可解包的字段一并保留，供统计、取代链和依赖校验使用。日期比较要求有效日期。`validator` 通过挂载配置和 `layer.Registry` 查询文档角色，并统一执行跨层链接、归档隔离、`based_on` DAG 环检与契约漂移检查。
 3. **解析层与位置保真**：`internal/frontmatter` 封装 `yaml.Node` 遍历器，提供 `FieldPos(key)` 返回精确 `Line`、`Column`，提供 `DecodeBareDate(node)` 校验标量必须为未加引号的合法 `YYYY-MM-DD`。
 4. **写操作原子性与写前自检**：`internal/mutate` 在写回 `issues/ISS-NNNNN.md` 时，构造有序 `yaml.Node`（字段固定顺序：`id`, `title`, `issue_status`, `priority`, `scope`, `project`, `owner`, `participants`, `waiting_on`, `created`, `updated`, `due`, `next_check`, `done_when`, `related`；空可选字段省略，绝不输出 YAML alias），拼装正文并在内存复用 `loader` 解析校验确认 0 ERROR 后，通过同目录临时文件 + `os.Rename` 原子落盘。 `init` 在写入前渲染模板并检查已有同名文件，发现冲突时退出码为 `2`。初始化最后发布 `.ws.yaml`。静态视图导出和初始化以受限目标目录内的同目录临时文件逐个原子替换。
 
@@ -504,8 +504,8 @@ flowchart LR
 | `wsctl team [--csv <仓外路径>]` | `team` | 输出人员视图；传 `--csv` 时导出带 UTF-8 BOM 的人员表到仓外路径 |
 | `wsctl decisions` / `wsctl adr` | `decisions` 模块 或 `adr` Layer | 输出决策与 ADR 总索引（编号、状态、日期、标题、取代关系、摘要）；`wsctl adr` 为同效入口，在两类仓中互通 |
 | `wsctl plans [--all]` | `plans` Layer | 列出施工计划清单；默认展示 `active` 与 `proposed` 计划并标注上游契约漂移，`--all` 展示含收口冻结态在内的全部计划 |
-| `wsctl weekly-draft` | 传统知识仓（非纯 `layers` 仓） | 汇总各方向现状、项目跟进、近 7 天重点事项日志与当前告警，输出周报底稿 |
-| `wsctl export --out <仓外目录> [--check]` | 常驻 | 将已启用模块/Layer 对应的视图 Markdown（及 `roster.csv`）导出至仓外目录并把仓内相对链接转为 `file://`；`layers` 仓导出 `INDEX.md`、`STATUS.md` 及（若挂载 `adr`）`docs/adr/INDEX.md`；加 `--check` 执行一致性比对而不写盘 |
+| `wsctl weekly-draft` | 传统知识工作区 | 汇总各方向现状、项目跟进、近 7 天重点事项日志与当前告警，输出周报底稿。`layers` 仓返回 `WS-CFG-004`，退出码 `2` |
+| `wsctl export --out <仓外目录> [--check]` | 常驻 | 将已启用模块/Layer 的 Markdown 视图与适用的 `roster.csv` 导出至仓外目录，仓内源文件链接转为 `file://`。`layers` 仓导出 `INDEX.md`、`STATUS.md`，挂载 ADR 时另导出 `<adr.path>/INDEX.md`。加 `--check` 只比对导出结果 |
 | `wsctl issue <list\|by-member\|show\|new\|log>` | `issues` | 查询、创建与追加本地重点事项（`issues/ISS-NNNNN.md`）；传统仓与叠加了 `issues` 的 `layers` 仓均可使用 |
 | `wsctl init [--preset team\|project\|repo]` | 无 | 在目标目录生成 `.ws.yaml` 模板与最小合法工作区/代码仓目录骨架（`preset` 仅为初始化脚手架，运行时不作为模式分支依据） |
 | `wsctl schema [entity]` | 无 | 列出全部 12 份内置实体 Schema（8 份知识仓 + 4 份代码仓 Layer）、输出结合 `.ws.yaml` 动态枚举的 Draft 2020-12 JSON Schema（或 `--format md`、`--raw`）、或通过 `--all --out <仓外目录>` 批量导出 |

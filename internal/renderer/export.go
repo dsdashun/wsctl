@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"net/url"
 	"os"
+	"path"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -117,9 +118,8 @@ func ExportAll(cfg *config.Config, ws *model.Workspace, outDir string, checkOnly
 	var entries []viewEntry
 	if cfg.HasLayers() {
 		entries = append(entries, viewEntry{"INDEX.md", RenderCatalog(cfg, ws, ""), true})
-		if _, ok := cfg.LayerMount("adr"); ok {
-			body := absolutizeLinks(cfg.Root, RenderDecisions(cfg, ws, false), "INDEX.md", generated)
-			entries = append(entries, viewEntry{"docs/adr/INDEX.md", body, false})
+		if mount, ok := cfg.LayerMount("adr"); ok {
+			entries = append(entries, viewEntry{path.Join(mount.Path, "INDEX.md"), RenderDecisions(cfg, ws, true), true})
 		}
 	}
 

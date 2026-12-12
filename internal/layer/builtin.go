@@ -76,6 +76,9 @@ func (p builtin) Load(cfg *config.Config, mount config.LayerMount, schemas *sche
 			return err
 		}
 		if entry.IsDir() {
+			if rel != mount.Path && strings.HasPrefix(entry.Name(), ".") {
+				return fs.SkipDir
+			}
 			return nil
 		}
 		if !entry.Type().IsRegular() || !strings.HasSuffix(entry.Name(), ".md") || entry.Name() == "README.md" {
@@ -111,14 +114,12 @@ func (p builtin) Load(cfg *config.Config, mount config.LayerMount, schemas *sche
 			}
 			return nil
 		}
-		if !schemas.Validate(p.schema, fm, rel, col) {
-			return nil
-		}
+		schemas.Validate(p.schema, fm, rel, col)
 		docType, _ := fm.String("doc_type")
-		if docType != p.docType {
+		// The shared repo-doc schema accepts either type. The mount selects one.
+		if p.schema == "repo-doc" && (docType == "spec" || docType == "runbook") && docType != p.docType {
 			line, column := fm.FieldPos("doc_type")
 			col.Errorf("WS-SCHEMA-003", rel, line, column, "doc_type 应为 %s", p.docType)
-			return nil
 		}
 		doc := model.LayerDoc{Path: rel, LayerID: p.ID(), Role: p.role}
 		doc.Title, _ = fm.String("title")
@@ -133,7 +134,7 @@ func (p builtin) Load(cfg *config.Config, mount config.LayerMount, schemas *sche
 		case "plan":
 			doc.Created = fieldDate(fm, "created")
 			doc.Status, _ = fm.String("plan_status")
-			if doc.Updated.Before(doc.Created) {
+			if !doc.Updated.IsZero() && !doc.Created.IsZero() && doc.Updated.Before(doc.Created) {
 				line, column := fm.FieldPos("updated")
 				col.Error("WS-DATE-004", rel, line, column, "updated 不能早于 created")
 			}
@@ -142,13 +143,17 @@ func (p builtin) Load(cfg *config.Config, mount config.LayerMount, schemas *sche
 			doc.Status, _ = fm.String("decision_status")
 			id, _ := fm.String("id")
 			node, _ := fm.Node("id")
-			if id != number || node.Style != yaml.SingleQuotedStyle && node.Style != yaml.DoubleQuotedStyle {
+			if node != nil && node.Kind == yaml.ScalarNode && node.Tag == "!!str" &&
+				(id != number || node.Style != yaml.SingleQuotedStyle && node.Style != yaml.DoubleQuotedStyle) {
 				line, column := fm.FieldPos("id")
 				col.Errorf("WS-ADR-001", rel, line, column, "id 必须是与文件名前缀一致的带引号字符串 %q", number)
 			}
-			old, _, _ := fm.StringSlice("supersedes")
+			var old []string
+			for _, ref := range references(fm, "supersedes") {
+				old = append(old, ref.Path)
+			}
 			next, _ := fm.String("superseded_by")
-			decisions = append(decisions, model.Decision{ID: id, Title: doc.Title, Summary: doc.Summary, DecisionStatus: doc.Status, Date: doc.Updated, HasDate: true, Supersedes: old, SupersededBy: next, Path: rel, AbsPath: filepath.Join(cfg.Root, filepath.FromSlash(rel))})
+			decisions = append(decisions, model.Decision{ID: id, Title: doc.Title, Summary: doc.Summary, DecisionStatus: doc.Status, Date: doc.Updated, HasDate: !doc.Updated.IsZero(), Supersedes: old, SupersededBy: next, Path: rel, AbsPath: filepath.Join(cfg.Root, filepath.FromSlash(rel))})
 			positions[rel] = fm
 		}
 		docs = append(docs, doc)
@@ -169,12 +174,14 @@ func fieldDate(fm *frontmatter.Document, key string) time.Time {
 
 func references(fm *frontmatter.Document, key string) []model.DocumentRef {
 	node, ok := fm.Node(key)
-	if !ok {
+	if !ok || node == nil || node.Kind != yaml.SequenceNode {
 		return nil
 	}
 	var refs []model.DocumentRef
 	for _, item := range node.Content {
-		refs = append(refs, model.DocumentRef{Path: item.Value, Line: item.Line, Col: item.Column})
+		if item != nil && item.Kind == yaml.ScalarNode && item.Tag == "!!str" && strings.TrimSpace(item.Value) != "" {
+			refs = append(refs, model.DocumentRef{Path: item.Value, Line: item.Line, Col: item.Column})
+		}
 	}
 	return refs
 }

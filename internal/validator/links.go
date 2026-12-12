@@ -103,7 +103,7 @@ func checkLayerLinks(cfg *config.Config, files []string, col *diag.Collector) {
 		if err != nil {
 			continue
 		}
-		source := layerID(cfg, rel)
+		sourceRole := layerRole(cfg, rel)
 		for i, line := range stripFencedCodeLines(string(raw)) {
 			line = maskInlineCode(line, spans)
 			for _, match := range layerLinkRe.FindAllStringSubmatchIndex(line, -1) {
@@ -127,7 +127,7 @@ func checkLayerLinks(cfg *config.Config, files []string, col *diag.Collector) {
 					col.Errorf("WS-LINK-002", rel, i+1, column, "链接跳出仓库边界 %s", target)
 					continue
 				}
-				if (source == "specs" || source == "runbooks") && (layerID(cfg, canonical) == "archive" || layerID(cfg, candidate) == "archive") {
+				if sourceRole == model.LayerActive && (layerRole(cfg, canonical) == model.LayerHistorical || layerRole(cfg, candidate) == model.LayerHistorical) {
 					info, err := os.Stat(abs)
 					if err == nil && !info.IsDir() && path.Base(canonical) != "README.md" {
 						col.Errorf("WS-LINK-003", rel, i+1, column, "活动文档不得链接归档页 %s", target)

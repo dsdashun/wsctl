@@ -59,7 +59,7 @@ based_on:
 | **Frontmatter 与日期（`WS-FM` / `WS-DATE`）** | 合法裸 ISO `2026-12-02`（正例）；缺少 `---` 边界、非法 YAML 缩进、frontmatter 为列表而非映射；带双引号 `"2026-12-02"` 或单引号 `'2026-12-02'`（必报 `WS-DATE-002` 并精确指向该行）；`2026-02-30` 非法日期；`next_review < updated`；`updated < created` |
 | **通用 Schema 与分类（`WS-SCHEMA`）** | `doc_status` 省略默认为 `active`；误用 `status`/`review_by`；各实体必填字段缺失；枚举值拼写错误；未声明的多余字段（`WS-SCHEMA-007` 且精确指向键名行号）；`x-ws-enum` 动态枚举注入；JSON Pointer 反查行号与全部 12 份内置 Schema 防漂移契约校验；孤立 `.md` 检测（传统仓全仓、`layers` 仓收敛至 `docs_root` 内且放行仓外代码目录与非 `.md` 随附文件）；人员 `blocks` 与 `former_blocks` 重叠；方向/项目引用不存在的人员 ID |
 | **标准 Layer 插件与配置（`WS-CFG` / `WS-PLAN` / `WS-DRIFT`）** | 5 个标准 Layer（`specs`/`adr`/`runbooks`/`plans`/`archive`）正常加载与自定义 `path` 覆盖（正例）；未知/重复 Layer ID、路径重叠或父子包含、与 `modules.decisions`/`modules.archive`/`modules.portfolio` 语义冲突（均报 `WS-CFG-005`）；`doc_type` 与所在层不匹配（`WS-SCHEMA-003`）；`specs`/`runbooks` 省略 `status` 默认 `active`（正例）；`archive` 非 `archived`（反例）；Plan 非 `YYYYMMDD-<slug>.md`（`WS-PLAN-001`）与 `updated < created`（`WS-DATE-004`）；`plan_status: active` 且上游 `based_on` 文档 `updated`/ADR `date` 更新时触发 `WS-DRIFT-001`（WARN），`completed` 计划不触发漂移（正例） |
-| **链接、依赖 DAG 与路径（`WS-LINK` / `WS-PATH`）** | 合法相对路径、URL 编码中文文件名、带 `#anchor` 与带标题链接（正例）；fenced code 与行内代码内假链接及外链豁免（正例）；断链（`WS-LINK-001`）；`..` 跳出仓根（`WS-LINK-002`）；`active` 层（`specs`/`runbooks`）链向 `historical` 层内容页报 `WS-LINK-003`，而链接目录入口（`archive/`、`archive/README.md`）或 `record` 层（已收口 `plans`）历史引用放行（正例）；`based_on` 断链、非归档文档 `based_on` 归档页、2 节点与 3 节点循环依赖均报 `WS-LINK-004`；全平台本机绝对路径（`/Users/<user>`、`/home/<user>`、`/mnt/<drive>/`、`~/<path>`、`/tmp/<path>`、`C:\Users\<user>`）报 `WS-PATH-001` 且放行 `<placeholder>` 与规范裸前缀；禁手写索引页（`WS-PATH-002`）在 `layers` 仓拦截表格行内直链受控非 `README.md` 文档并放行目录入口链接，传统仓保持拦截 `## 当前文档` |
+| **链接、依赖 DAG 与路径（`WS-LINK` / `WS-PATH`）** | 合法相对路径、URL 编码中文文件名、带 `#anchor` 与带标题链接（正例）；fenced code 与行内代码内假链接及外链豁免（正例）；断链（`WS-LINK-001`）；`..` 跳出仓根（`WS-LINK-002`）；`active` 层（`specs`/`runbooks`）链向 `historical` 层内容页报 `WS-LINK-003`，而链接目录入口（`archive/`、`archive/README.md`）或 `record` 层（已收口 `plans`）历史引用放行（正例）；`based_on` 断链、非归档文档 `based_on` 归档页、2 节点与 3 节点循环依赖均报 `WS-LINK-004`；`layers` 仓实名路径（`/Users/<user>`、`/home/<user>`、`C:\Users\<user>`）及宿主盘符挂载路径（`/mnt/<drive>/`）报 `WS-PATH-001`，放行 `/users/me` 等 REST 路由、`~/` 与 `/tmp/` 通用路径、占位符、省略号和裸前缀，传统知识仓保持原检测口径；禁手写索引页（`WS-PATH-002`）在 `layers` 仓拦截表格行内直链受控非 `README.md` 文档并放行目录入口链接，传统仓保持拦截 `## 当前文档` |
 | **变更记录与体积期限（`WS-CHANGELOG` / `WS-LIMIT`）** | 倒序且首行日期等于 `updated`（正例）；缺失 `## 变更记录`、表头错误、空数据行、日期正序、首行日期与 `updated` 不一致；活动页超 `line_limit` 行（WARN）；`next_review` / 里程碑 / 客户项目逾期（WARN）；人员超 `people_stale_days` 未更新（WARN）；`references/` 与 `issues/ISS-NNNNN.md` 豁免 150 行上限与变更记录检查 |
 | **ADR 与归档链（`WS-ADR` / `WS-ARCHIVE`）** | 双向 `supersedes`/`superseded_by` 互指（正例）；`id` 与文件名前缀不一致；`scope` 与所在目录不一致；ADR 误填 `next_review`；仅单向指向或指向非 ADR 文件；归档页缺 `> 本页已` 首行墓碑；`superseded` 归档页 `superseded_by` 指向另一个归档页 |
 | **参考原文与图源（`WS-REF` / `WS-DIAG`）** | `references/` 混入 `.pdf`/`.png`；文件名前缀日期与 `source_date` 不一致；`design/diagrams/` 混入 `.png`；文件名带 `_v2`/`最终版`/`草稿` 后缀；压缩态 `.drawio`（无 `<mxGraphModel`）；非法 JSON `.excalidraw`；非 UTF-8 编码文件；超 500KB（WARN）；`diagram_updated_date` 三级优先级（git clean log > `<mxfile modified>` > `mtime`） |
@@ -154,7 +154,7 @@ L3 由两轨并行组成，缺一不可：
    - 执行全流程：`wsctl check`（0 ERROR）-> `wsctl index` -> 新建 `decisions/0001-arch.md` 并运行 `wsctl decisions` -> 执行 `wsctl issue new --scope project --owner zhang-san ...`、`wsctl issue log 1 "推进完成" --status done`、`wsctl issue by-member` -> 再次 `wsctl check`（0 ERROR）。
    - 验证禁用拦截：在该工作区运行 `wsctl team`、`wsctl overview`、`wsctl milestones`、`wsctl engagements`、`wsctl plans`，断言全部返回退出码 `2` 且报错提示需开启对应 `.ws.yaml` 模块或挂载对应 Layer。
 2. **跨形态混搭仓与自定义路径覆写（Layer 插件架构试金石）**
-   - 构造装配 `layers: [{ id: specs, path: specs }, { id: adr, path: adr }, { id: plans }]` 且同时启用 `modules.issues: true` 的混合仓库：验证自定义路径正常加载、`wsctl index` 完整投影三层与活跃事项、`wsctl issue new` -> `issue log` -> `check` 全闭环 0 ERROR，且不因开启 `issues` 误触知识仓的 `next_review` 或 `## 变更记录` 强制门禁。
+   - 构造装配 `layers: [{ id: specs, path: specs }, { id: adr, path: adr }, { id: plans }]` 且同时启用 `modules.issues: true` 的混合仓库：验证自定义路径正常加载、ADR 含取代关系列且按挂载路径导出、`wsctl index` 完整投影三层与活跃事项、`wsctl issue new` -> `issue log` -> `check` 全闭环 0 ERROR，且不因开启 `issues` 误触知识仓的 `next_review` 或 `## 变更记录` 强制门禁。
 3. **寻根与目录无关性**
    - 在嵌套 3 层的子目录中不传 `--root` 执行 `wsctl check` 与 `wsctl issue list` / `wsctl plans`，结果与在工作区根目录执行完全一致。
    - 在不包含任何 `.ws.yaml` 的独立目录执行 `wsctl check`，断言返回退出码 `2` 且报 `WS-CFG-000`。
@@ -165,7 +165,7 @@ L3 由两轨并行组成，缺一不可：
    - 未知 Layer ID、重复 Layer ID、两个 Layer 挂载路径互为父子（如 `docs` 与 `docs/specs`）、同时挂载 `adr` Layer 与 `modules.decisions: true` -> 退出码 `2`，报 `WS-CFG-005`。
    - `.ws.yaml` 语法错误 -> 退出码 `2`。
 5. **故障注入鲁棒性**
-   - 构造损坏的 frontmatter、含非法 UTF-8 字节的 `.drawio`、空 `issues/` 目录、空 `docs/plans/` 目录、指向自身的循环 symlink 目录、权限为只读的 `ISS-00001.md` 执行 `issue log`，断言均正常返回预期退出码并打印可读错误，全程 0 `panic`、0 死循环。
+   - 构造损坏的 frontmatter、含非法 UTF-8 字节的 `.drawio`、空 `issues/` 目录、空 `docs/plans/` 目录、指向自身的循环 symlink 目录、权限为只读的 `ISS-00001.md` 执行 `issue log`，断言均正常返回预期退出码并打印可读错误，全程 0 `panic`、0 死循环。验证 Layer 与 `docs_root` 跳过隐藏子目录，含额外字段的 ADR 仍计入统计且双向取代链无连锁误报。
 
 ### 3.5 L5：性能、可调试性与跨平台交付验收
 

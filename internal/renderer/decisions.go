@@ -2,6 +2,7 @@ package renderer
 
 import (
 	"fmt"
+	"path"
 	"strings"
 
 	"github.com/dsdashun/wsctl/internal/config"
@@ -9,8 +10,8 @@ import (
 )
 
 func RenderDecisions(cfg *config.Config, ws *model.Workspace, fromSubdir bool) string {
-	if _, ok := cfg.LayerMount("adr"); ok {
-		return renderLayerCatalog(cfg, ws, "adr")
+	if mount, ok := cfg.LayerMount("adr"); ok {
+		return renderLayerDecisions(mount, ws.Decisions, fromSubdir)
 	}
 	names := blockNamesMap(ws.Blocks)
 	prefix := ""
@@ -41,6 +42,35 @@ func RenderDecisions(cfg *config.Config, ws *model.Workspace, fromSubdir bool) s
 		"",
 	)
 	return strings.Join(lines, "\n")
+}
+
+func renderLayerDecisions(mount config.LayerMount, decisions []model.Decision, fromSubdir bool) string {
+	var out strings.Builder
+	fmt.Fprintf(&out, "# %s\n\n", mount.Title)
+	if len(decisions) == 0 {
+		out.WriteString("暂无文档。\n\n")
+		return out.String()
+	}
+	out.WriteString("| 编号 | 文档 | 状态 | 日期 | 取代关系 | 摘要 |\n|---|---|---|---|---|---|\n")
+	escape := strings.NewReplacer("|", `\|`)
+	for _, d := range decisions {
+		target := d.Path
+		if fromSubdir {
+			target = path.Base(target)
+		}
+		var relations []string
+		if d.SupersededBy != "" {
+			relations = append(relations, fmt.Sprintf("被 %s 取代", d.SupersededBy))
+		}
+		if len(d.Supersedes) > 0 {
+			relations = append(relations, "取代 "+strings.Join(d.Supersedes, ", "))
+		}
+		fmt.Fprintf(&out, "| %s | [%s](%s) | %s | %s | %s | %s |\n",
+			d.ID, escape.Replace(d.Title), target, d.DecisionStatus, fmtDate(d.Date),
+			escape.Replace(orDash(strings.Join(relations, "，"))), escape.Replace(d.Summary))
+	}
+	out.WriteByte('\n')
+	return out.String()
 }
 
 func RenderArchive(ws *model.Workspace) string {

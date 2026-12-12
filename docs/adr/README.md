@@ -42,3 +42,5 @@
 ## 决策索引
 
 运行 `wsctl adr` 查看当前 ADR 编号、状态、日期与文档链接。ADR 新增或变更后，索引随源文件实时更新。
+
+Layer 装配、导出与代码仓路径校验的决策见 [ADR-0002](0002-builtin-layer-plugin-architecture.md)。

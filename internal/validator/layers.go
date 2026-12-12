@@ -10,6 +10,7 @@ import (
 
 	"github.com/dsdashun/wsctl/internal/config"
 	"github.com/dsdashun/wsctl/internal/diag"
+	"github.com/dsdashun/wsctl/internal/layer"
 	"github.com/dsdashun/wsctl/internal/model"
 )
 
@@ -18,6 +19,13 @@ func layerID(cfg *config.Config, rel string) string {
 		if strings.HasPrefix(rel, mount.Path+"/") {
 			return mount.ID
 		}
+	}
+	return ""
+}
+
+func layerRole(cfg *config.Config, rel string) model.LayerRole {
+	if plugin, ok := (layer.Registry{}).Lookup(layerID(cfg, rel)); ok {
+		return plugin.Role()
 	}
 	return ""
 }
@@ -60,7 +68,13 @@ func collectLayerMarkdown(cfg *config.Config, col *diag.Collector) ([]string, er
 			if err != nil {
 				return err
 			}
-			if !entry.IsDir() && strings.EqualFold(filepath.Ext(entry.Name()), ".md") {
+			if entry.IsDir() {
+				if file != abs && strings.HasPrefix(entry.Name(), ".") {
+					return fs.SkipDir
+				}
+				return nil
+			}
+			if strings.EqualFold(filepath.Ext(entry.Name()), ".md") {
 				if rel, ok := inside(root, file); ok {
 					visit(rel)
 				}
@@ -128,12 +142,12 @@ func CheckBasedOnDAGAndDrift(cfg *config.Config, ws *model.Workspace, col *diag.
 				col.Errorf("WS-LINK-004", doc.Path, ref.Line, ref.Col, "based_on 目标必须是仓内已有文件：%s", ref.Path)
 				continue
 			}
-			if doc.Role != model.LayerHistorical && (layerID(cfg, target) == "archive" || layerID(cfg, canonical) == "archive") && path.Base(target) != "README.md" {
+			if doc.Role != model.LayerHistorical && (layerRole(cfg, target) == model.LayerHistorical || layerRole(cfg, canonical) == model.LayerHistorical) && path.Base(target) != "README.md" {
 				col.Errorf("WS-LINK-004", doc.Path, ref.Line, ref.Col, "based_on 不得指向归档内容：%s", ref.Path)
 				continue
 			}
-			if doc.LayerID == "plans" && doc.Status == "active" && ws.UpdatedMap[canonical].After(doc.Updated) {
-				updated := ws.UpdatedMap[canonical]
+			updated := ws.UpdatedMap[canonical]
+			if doc.LayerID == "plans" && doc.Status == "active" && !doc.Updated.IsZero() && updated.After(doc.Updated) {
 				ws.Drifts = append(ws.Drifts, model.DriftNotice{Plan: doc.Path, Upstream: canonical, Updated: updated})
 				col.Warnf("WS-DRIFT-001", doc.Path, ref.Line, ref.Col, "上游 %s 更新于 %s，晚于计划更新时间", canonical, updated.Format("2006-01-02"))
 			}

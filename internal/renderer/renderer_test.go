@@ -1,6 +1,7 @@
 package renderer
 
 import (
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -10,7 +11,60 @@ import (
 	"github.com/dsdashun/wsctl/internal/config"
 	"github.com/dsdashun/wsctl/internal/diag"
 	"github.com/dsdashun/wsctl/internal/model"
+	"github.com/dsdashun/wsctl/internal/validator"
 )
+
+func TestADRRelationshipsAndCustomMountExport(t *testing.T) {
+	const mountPath = "handbook/decisions-adr"
+	cfg := &config.Config{Root: t.TempDir(), Layers: []config.LayerMount{{ID: "adr", Path: mountPath, Title: "架构决策"}}}
+	date := time.Date(2026, 12, 12, 0, 0, 0, 0, time.UTC)
+	ws := &model.Workspace{Decisions: []model.Decision{
+		{ID: "0001", Title: "Old", Summary: "First", DecisionStatus: "superseded", HasDate: true, Date: date, Path: mountPath + "/0001-old.md", SupersededBy: "0002-new.md"},
+		{ID: "0002", Title: "New", Summary: "Second | summary", DecisionStatus: "accepted", HasDate: true, Date: date, Path: mountPath + "/0002-new.md", Supersedes: []string{"0001-old.md", "0003-other.md"}},
+		{ID: "0003", Title: "Other", Summary: "Third", DecisionStatus: "accepted", HasDate: true, Date: date, Path: mountPath + "/0003-other.md"},
+	}}
+	if err := os.MkdirAll(filepath.Join(cfg.Root, mountPath), 0755); err != nil {
+		t.Fatal(err)
+	}
+	for _, d := range ws.Decisions {
+		if err := os.WriteFile(filepath.Join(cfg.Root, d.Path), []byte("# "+d.Title+"\n"), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	view := RenderDecisions(cfg, ws, false)
+	for _, want := range []string{
+		"| 编号 | 文档 | 状态 | 日期 | 取代关系 | 摘要 |",
+		"| 0001 | [Old](" + mountPath + "/0001-old.md) | superseded | 2026-12-12 | 被 0002-new.md 取代 | First |",
+		`| 取代 0001-old.md, 0003-other.md | Second \| summary |`,
+		"| - | Third |",
+	} {
+		if !strings.Contains(view, want) {
+			t.Errorf("ADR view missing %q:\n%s", want, view)
+		}
+	}
+	const index = mountPath + "/INDEX.md"
+	if paths := validator.GeneratedPaths(cfg, nil); !paths[index] || paths["docs/adr/INDEX.md"] {
+		t.Errorf("generated paths do not use the configured ADR mount: %v", paths)
+	}
+	out := t.TempDir()
+	if err := ExportAll(cfg, ws, out, false); err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(filepath.Join(out, index))
+	if err != nil {
+		t.Fatal(err)
+	}
+	uri := (&url.URL{Scheme: "file", Path: filepath.ToSlash(filepath.Join(cfg.Root, ws.Decisions[0].Path))}).String()
+	if !strings.Contains(string(data), "[Old]("+uri+")") || !strings.Contains(string(data), "被 0002-new.md 取代") {
+		t.Errorf("unexpected export:\n%s", data)
+	}
+	if _, err := os.Stat(filepath.Join(out, "docs/adr/INDEX.md")); !os.IsNotExist(err) {
+		t.Errorf("unexpected default ADR export path: %v", err)
+	}
+	if err := ExportAll(cfg, ws, out, true); err != nil {
+		t.Fatal(err)
+	}
+}
 
 func sampleConfigAndWorkspace(t *testing.T) (*config.Config, *model.Workspace) {
 	t.Helper()

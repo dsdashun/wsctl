@@ -9,14 +9,15 @@ import (
 
 	"github.com/dsdashun/wsctl/internal/config"
 	"github.com/dsdashun/wsctl/internal/diag"
+	"github.com/dsdashun/wsctl/internal/model"
 )
 
 var absPathRe = regexp.MustCompile(`(/home/[A-Za-z0-9_.-]+|~/[A-Za-z0-9_.-]+|/tmp/[A-Za-z0-9_.-]+)`)
 
 func CheckAbsolutePaths(cfg *config.Config, allMD []string, col *diag.Collector) {
-	layerPattern := regexp.MustCompile(`(?i)(/(?:Users|home|tmp)/[[:alnum:]_.-]+|/mnt/[[:alpha:]]/|~/[[:alnum:]_.-]+|[a-z]:\\Users\\[[:alnum:]_.-]+)`)
+	layerPattern := regexp.MustCompile(`/(?:Users|home)/[A-Za-z0-9_][A-Za-z0-9_.-]*|/mnt/[A-Za-z]/|[A-Za-z]:\\Users\\[A-Za-z0-9_][A-Za-z0-9_.-]*`)
 	for _, rel := range allMD {
-		if (!cfg.HasLayers() && strings.HasPrefix(rel, "archive/")) || layerID(cfg, rel) == "archive" {
+		if (!cfg.HasLayers() && strings.HasPrefix(rel, "archive/")) || layerRole(cfg, rel) == model.LayerHistorical {
 			continue
 		}
 		abs := filepath.Join(cfg.Root, filepath.FromSlash(rel))
