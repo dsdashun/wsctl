@@ -1,8 +1,8 @@
 ---
 title: wsctl 架构设计与契约规范
-summary: 定义 wsctl 的定位边界、.ws.yaml 配置契约（Schema v1，含标准 Layer 插件装配）、WS-* 校验规则码、Core 与内置 Layer 包边界及 CLI 命令契约
+summary: 定义 wsctl 的定位边界、.ws.yaml 配置契约（Schema v1，含标准 Layer 插件装配）、WS-* 校验规则码、Core 与内置 Layer 包边界及上下文感知 CLI 命令契约
 doc_type: spec
-updated: 2026-12-12
+updated: 2026-12-14
 ---
 
 # wsctl 架构设计与契约规范
@@ -398,14 +398,14 @@ wsctl/
 │   ├── frontmatter/             # 基于 yaml.Node 的解析、行列号定位、裸日期判定、保序写回
 │   ├── schema/                  # //go:embed 内置 Draft 2020-12 JSON Schema（8 知识仓 + 4 Layer）、动态枚举注入与 YAML AST 桥接校验
 │   ├── model/                   # 强类型领域结构体（Workspace, LayerDoc, DriftNotice, Person, Block, DocPage, Decision, Issue, ...）
-│   ├── layer/                   # 编译期内置标准 Layer 插件接口、Registry 与 5 个标准 Layer 实现（specs/adr/runbooks/plans/archive）
+│   ├── layer/                   # 编译期内置标准 Layer 插件接口（含声明式 CommandSpec）、Registry 与 5 个标准 Layer 实现（specs/adr/runbooks/plans/archive）
 │   ├── loader/                  # 驱动已挂载 Layer 与传统模块分实体加载、单文件字段校验（只读磁盘，写入 Collector）
 │   ├── validator/               # Core 跨层与跨文件门禁（孤立文件、链接与归档隔离、based_on DAG 与契约漂移、变更记录、路径、手写索引表、行数）
-│   ├── renderer/                # 纯函数投影（Markdown/CSV/JSON 视图渲染、Layer 区块拼接与仓外导出）
+│   ├── renderer/                # 纯函数投影（Markdown/CSV/JSON 视图渲染、Layer 统一 list/show 投影与仓外导出）
 │   ├── mutate/                  # 写操作层（issue new / issue log + 内存回跑校验 + 原子写盘）
 │   ├── filewrite/               # 受目标目录限制的同目录临时文件与原子替换
 │   ├── scaffold/                # //go:embed 模板，实现 wsctl init --preset team|project|repo
-│   └── cli/                     # Cobra 命令树装配、全局 flags 解析、模块与 Layer 启用检查
+│   └── cli/                     # 上下文感知 Cobra 命令树动态装配、三组菜单裁剪、全局 flags 解析与模块/Layer 启用检查
 ├── scripts/                     # 验收辅助脚本（如与旧 ws.py 的自动化对拍脚本）
 ├── docs/specs/                  # 架构契约与验收方案 Spec
 └── testdata/                    # 最小规则夹具与集成测试场景目录
@@ -461,7 +461,7 @@ flowchart LR
 关键架构纪律：
 
 1. **零全局可变状态**：`diag.Collector` 由命令入口创建后显式传入 `layer`、`loader`、`validator`、`mutate`；`renderer` 仅接收只读 `*model.Workspace` 与配置/诊断快照，禁止任何包级 `var errors []string`。编译期 `layer.Registry` 仅暴露不可变只读元信息与无状态插件实例。
-2. **Core 与 Layer 严格正交**：不同 Layer 实现之间禁止互相导入或直接读取他层目录。各 Layer 通过标准化 `model.LayerDoc` 元数据向 Core 上报。frontmatter 可解析时，Schema 诊断与仍可解包的字段一并保留，供统计、取代链和依赖校验使用。日期比较要求有效日期。`validator` 通过挂载配置和 `layer.Registry` 查询文档角色，并统一执行跨层链接、归档隔离、`based_on` DAG 环检与契约漂移检查。
+2. **Core 与 Layer 严格正交**：不同 Layer 实现之间禁止互相导入或直接读取他层目录。各 Layer 通过标准化 `model.LayerDoc` 元数据向 Core 上报，并通过纯声明式 `CommandSpec` 向 `cli` 描述自身命令名、简述、合法状态集合、默认状态筛选集与单篇匹配特征（`internal/layer` 严禁导入 `github.com/spf13/cobra`）。frontmatter 可解析时，Schema 诊断与仍可解包的字段一并保留，供统计、取代链和依赖校验使用。日期比较要求有效日期。`validator` 通过挂载配置和 `layer.Registry` 查询文档角色，并统一执行跨层链接、归档隔离、`based_on` DAG 环检与契约漂移检查。
 3. **解析层与位置保真**：`internal/frontmatter` 封装 `yaml.Node` 遍历器，提供 `FieldPos(key)` 返回精确 `Line`、`Column`，提供 `DecodeBareDate(node)` 校验标量必须为未加引号的合法 `YYYY-MM-DD`。
 4. **写操作原子性与写前自检**：`internal/mutate` 在写回 `issues/ISS-NNNNN.md` 时，构造有序 `yaml.Node`（字段固定顺序：`id`, `title`, `issue_status`, `priority`, `scope`, `project`, `owner`, `participants`, `waiting_on`, `created`, `updated`, `due`, `next_check`, `done_when`, `related`；空可选字段省略，绝不输出 YAML alias），拼装正文并在内存复用 `loader` 解析校验确认 0 ERROR 后，通过同目录临时文件 + `os.Rename` 原子落盘。 `init` 在写入前渲染模板并检查已有同名文件，发现冲突时退出码为 `2`。初始化最后发布 `.ws.yaml`。静态视图导出和初始化以受限目标目录内的同目录临时文件逐个原子替换。
 
@@ -491,30 +491,99 @@ flowchart LR
 | `--strict` | `false` | 存在 `WARN` 时也返回非零退出码（`1`） |
 | `--verbose` | `false` | 打印命中的 `.ws.yaml`、启用模块、扫描文件数与各阶段耗时到 `stderr` |
 
-### 5.2 子命令清单
+### 5.2 上下文感知动态菜单与三组命令分类（ADR-0003）
 
-| 命令 | 依赖模块 / Layer | 核心行为与专属标志 |
+`wsctl` 采用**按 `.ws.yaml` 动态装配的三组命令菜单**，让 `--help` 与 shell 补全只呈现当前仓库真正具备的能力，不再将知识工作区命令泄漏到纯代码仓中（详见 [ADR-0003](../adr/0003-context-aware-cli-and-unified-layer-commands.md)）：
+
+1. **非致命配置预探测**：`cli.Execute()` 在拼装根命令前，先解析 `args` 中的 `--root <dir>` / `--root=<dir>`（若未提供则从 `os.Getwd()` 向上寻根）并尝试读取 `.ws.yaml`。
+   - 命中有效 `.ws.yaml`：按实际挂载的 `layers` 与启用的 `modules` 决定领域命令可见性。
+   - 未找到 `.ws.yaml` 或 `.ws.yaml` 存在语法/版本/冲突错误：预探测静默降级为“无上下文模式”，绝不阻断 `wsctl --help` / `wsctl version` / `wsctl init` / `wsctl schema`；真正执行业务命令时仍按原契约返回 `WS-CFG-000` ~ `005`（退出码 `2`）。
+2. **三组 Cobra Command Groups**：
+   - **`core`（工作区通用命令）**：`check`、`index`、`status`、`export`——跨层全局视角，不与单个目录 1:1 绑定，在任何仓库形态下常驻可见。
+   - **`domain`（当前仓库领域命令）**：仅展示当前 `.ws.yaml` 实际挂载的 Layer 与启用的模块命令：
+     - `layers:` 仓：按挂载清单显现对应 Layer 命令（`specs`、`adr`、`runbooks`、`plans`、`archive`）；若同时开启 `modules.issues: true`，自动显现 `issue`。未挂载 Layer 与知识仓专属命令（`overview`、`milestones`、`engagements`、`team`、`weekly-draft`、`decisions`）全部设为 `Hidden: true`。
+     - 传统 `modules:` 知识仓：按启用开关显现对应模块命令（`portfolio` → `overview`/`milestones`、`projects` → `engagements`、`team` → `team`、`decisions` → `decisions`、`issues` → `issue`，常驻 `weekly-draft`）；5 个标准 Layer 命令（`specs`/`adr`/`runbooks`/`plans`/`archive`）全部设为 `Hidden: true`。
+     - 无上下文模式（未找到或未通过预探测）：隐藏全部领域命令，仅展示 `core` 与 `tooling` 两组，并在帮助页补充初始化与寻根提示。
+   - **`tooling`（初始化与工具命令）**：`init`、`schema`、`version`。
+3. **隐藏而非移除注册**：未启用模块与未挂载 Layer 命令保持 Cobra 注册但标记 `Hidden: true`——既保证 `--help` 与自动补全零噪音，又保证显式调用时稳定返回 `WS-CFG-004` 与退出码 `2`。
+4. **`adr` 与 `decisions` 主从规则**：挂载 `adr` Layer 时主显 `wsctl adr`，`decisions` 退为隐藏兼容别名；开启传统 `modules.decisions: true` 时主显 `wsctl decisions`，`adr` 退为隐藏兼容别名；两者均未开启时双双隐藏，调用任一均报 `WS-CFG-004`（退出码 `2`）。
+
+### 5.3 跨层通用命令与单层领域命令的分工
+
+子命令设计以用户意图为准，不强求与目录一一对应：
+
+| 用户意图 | 对应命令 | 视角边界 |
 |---|---|---|
-| `wsctl check` | 常驻 | 全仓源数据与跨层/跨文件门禁校验（只读）；支持 `--format text\|json` 与 `--strict`；文本与 JSON 摘要自动按已装配 `layers`/`modules` 输出统计 |
-| `wsctl index [target]` | 常驻 | 输出全仓文件地图；传统仓传 `[block]`（需开启 `portfolio`）过滤单方向，`layers` 仓传 `[layer]`（如 `specs`/`adr`/`runbooks`/`plans`/`archive`）过滤单层 |
-| `wsctl status` | 常驻 | 传统仓输出内容状态、活跃事项、草稿、复核排期与人员概览；`layers` 仓输出活跃/提议计划、契约漂移告警（`WS-DRIFT-001`）、草稿文档、未定稿 ADR（`proposed`）、各层统计与最近更新 |
-| `wsctl overview` | `portfolio` | 输出多方向总览表 |
-| `wsctl milestones` | `portfolio` | 按截止日合并排序输出方向里程碑与客户节点日历 |
-| `wsctl engagements` | `projects` | 输出跨方向客户项目总表 |
-| `wsctl team [--csv <仓外路径>]` | `team` | 输出人员视图；传 `--csv` 时导出带 UTF-8 BOM 的人员表到仓外路径 |
-| `wsctl decisions` / `wsctl adr` | `decisions` 模块 或 `adr` Layer | 输出决策与 ADR 总索引（编号、状态、日期、标题、取代关系、摘要）；`wsctl adr` 为同效入口，在两类仓中互通 |
-| `wsctl plans [--all]` | `plans` Layer | 列出施工计划清单；默认展示 `active` 与 `proposed` 计划并标注上游契约漂移，`--all` 展示含收口冻结态在内的全部计划 |
-| `wsctl weekly-draft` | 传统知识工作区 | 汇总各方向现状、项目跟进、近 7 天重点事项日志与当前告警，输出周报底稿。`layers` 仓返回 `WS-CFG-004`，退出码 `2` |
-| `wsctl export --out <仓外目录> [--check]` | 常驻 | 将已启用模块/Layer 的 Markdown 视图与适用的 `roster.csv` 导出至仓外目录，仓内源文件链接转为 `file://`。`layers` 仓导出 `INDEX.md`、`STATUS.md`，挂载 ADR 时另导出 `<adr.path>/INDEX.md`。加 `--check` 只比对导出结果 |
-| `wsctl issue <list\|by-member\|show\|new\|log>` | `issues` | 查询、创建与追加本地重点事项（`issues/ISS-NNNNN.md`）；传统仓与叠加了 `issues` 的 `layers` 仓均可使用 |
-| `wsctl init [--preset team\|project\|repo]` | 无 | 在目标目录生成 `.ws.yaml` 模板与最小合法工作区/代码仓目录骨架（`preset` 仅为初始化脚手架，运行时不作为模式分支依据） |
-| `wsctl schema [entity]` | 无 | 列出全部 12 份内置实体 Schema（8 份知识仓 + 4 份代码仓 Layer）、输出结合 `.ws.yaml` 动态枚举的 Draft 2020-12 JSON Schema（或 `--format md`、`--raw`）、或通过 `--all --out <仓外目录>` 批量导出 |
-| `wsctl version` | 无 | 输出二进制版本号、Git Commit 与支持的 `schema_version` |
+| “仓库文档有没有违规或漂移？” | `wsctl check` | 跨层/跨文件只读门禁，返回规则码与精确行列号 |
+| “整个仓库有哪些受控文档与布局？” | `wsctl index [block\|layer]` | 跨层全景地图（含入口页 + 各层区块 + 叠加模块），支持截取单方向或单层地图 |
+| “现在哪些事项/计划/草稿需要关注？” | `wsctl status` | 跨层健康仪表盘（活跃计划、契约漂移、草稿、未定稿 ADR、逾期提醒与最近更新） |
+| “离线发给别人看或校验静态产物” | `wsctl export --out <dir>` | 仓外静态视图物化与幂等核对 |
+| “专门筛选某一层文档，或看某篇的依赖关系” | `wsctl <layer> [list\|show]` | 单层领域聚焦：统一筛选（`--status`、`--all`、`--q`）、结构化 JSON 与单篇 `show`（含实时反算 `referenced_by`） |
 
-### 5.3 退出码与模块/Layer 禁用契约
+### 5.4 五个标准 Layer 统一只读子命令契约（`list` 与 `show`）
+
+所有 5 个内置标准 Layer（`specs`、`adr`、`runbooks`、`plans`、`archive`）由 `internal/layer` 的 `CommandSpec` 声明元数据，由 `internal/cli` 统一装配，遵循完全一致的只读交互尺度：
+
+#### 1. 列表查询：`wsctl <layer>`（等价于 `wsctl <layer> list`）
+
+| 标志 | 默认值 | 行为契约 |
+|---|---|---|
+| `--status <s1,s2>` | 空（走层默认筛选） | 按状态过滤，支持逗号分隔多值；传入该层合法枚举之外的值时立即返回退出码 `2` 并列出合法状态 |
+| `--all` | `false` | 覆盖默认状态筛选，展示该层全部状态文档（显式传 `--status` 时以 `--status` 为准） |
+| `--q <keyword>` | 空 | 对标题（`title`）、仓根相对路径（`path`）、摘要（`summary`）及 ADR 编号（`id`）执行大小写不敏感子串过滤 |
+| `--format md\|json` | `md` | `md` 输出带该层专属列的 Markdown 表格（`plans` 附漂移区块）；`json` 输出结构化对象 `{layer, path, title, count, items, drifts?}` |
+
+各层默认状态筛选与合法状态枚举：
+
+| Layer | 合法状态枚举（`--status`） | 默认展示（未传 `--all`/`--status`） | 表格专属列 |
+|---|---|---|---|
+| `specs` | `active`, `draft`, `archived` | `active`, `draft` | `文档 \| 状态 \| 更新 \| 摘要` |
+| `runbooks` | `active`, `draft`, `archived` | `active`, `draft` | `文档 \| 状态 \| 更新 \| 摘要` |
+| `adr` | `proposed`, `accepted`, `superseded`, `rejected` | 全部（保持编号序列连续可读） | `编号 \| 文档 \| 状态 \| 日期 \| 取代关系 \| 摘要` |
+| `plans` | `proposed`, `active`, `completed`, `superseded`, `dropped` | `active`, `proposed`（并附契约漂移区块） | `计划 \| 状态 \| 创建 \| 更新 \| 摘要` |
+| `archive` | `archived` | 全部 | `文档 \| 状态 \| 更新 \| 摘要` |
+
+#### 2. 单篇检视：`wsctl <layer> show <target>`
+
+- **目标解析规则（按优先级顺序命中即停）**：
+  1. 精确匹配仓根相对路径（如 `docs/specs/01-architecture-and-contract.md`）或层内相对路径（如 `01-architecture-and-contract.md`）；
+  2. 精确匹配去掉 `.md` 后的 slug / 文件基名（如 `01-architecture-and-contract`）；
+  3. 对 `adr` Layer：支持短编号归一化匹配（`2`、`02`、`0002`、`ADR-0002`、`adr-2` 均可匹配 `id == "0002"`）；
+  4. 对 `plans` Layer：支持日期前缀匹配（如 `20261214`）或唯一基名前缀/子串匹配；其他层亦支持唯一基名前缀匹配。
+  - 若命中 0 篇，返回退出码 `2` 并提示未找到；若命中多篇产生歧义，返回退出码 `2` 并列出全部候选路径要求用户精确指定，禁止静默取第一篇。
+- **专属标志与输出**：
+  - `--meta-only`：仅输出元数据摘要卡片与上下游依赖关系，不输出正文；默认输出元数据卡片 + 分隔线 + 源文档正文（剥离 frontmatter）。
+  - 元数据卡片统一包含：标题、仓根相对路径、所属 Layer 与角色、状态、日期（`updated` / `created` / `date`）、摘要、上游依赖（`based_on`）、**实时反算的下游引用（`referenced_by`，扫描全仓 `LayerDoc.BasedOn` 指向本页的文档列表，零双写）**，以及按层展示 ADR 取代关系（`supersedes`/`superseded_by`）或 Plan 契约漂移告警。
+  - `--format json`：输出结构化对象 `{layer, path, title, status, summary, date/created/updated, based_on, referenced_by, supersedes?, superseded_by?, drifts?, body?}`（传 `--meta-only` 时省略 `body`）。
+
+### 5.5 完整子命令清单
+
+| 命令 | 分组 | 依赖模块 / Layer | 核心行为与专属标志 |
+|---|---|---|---|
+| `wsctl check` | `core` | 常驻 | 全仓源数据与跨层/跨文件门禁校验（只读）；支持 `--format text\|json` 与 `--strict`；文本与 JSON 摘要自动按已装配 `layers`/`modules` 输出统计 |
+| `wsctl index [target]` | `core` | 常驻 | 输出全仓文件地图；传统仓传 `[block]`（需开启 `portfolio`）过滤单方向，`layers` 仓传 `[layer]`（如 `specs`/`adr`/`runbooks`/`plans`/`archive`）过滤单层 |
+| `wsctl status` | `core` | 常驻 | 传统仓输出内容状态、活跃事项、草稿、复核排期与人员概览；`layers` 仓输出活跃/提议计划、契约漂移告警（`WS-DRIFT-001`）、草稿文档、未定稿 ADR（`proposed`）、各层统计与最近更新 |
+| `wsctl export --out <仓外目录> [--check]` | `core` | 常驻 | 将已启用模块/Layer 的 Markdown 视图与适用的 `roster.csv` 导出至仓外目录，仓内源文件链接转为 `file://`。`layers` 仓导出 `INDEX.md`、`STATUS.md`，挂载 ADR 时另导出 `<adr.path>/INDEX.md`。加 `--check` 只比对导出结果 |
+| `wsctl specs [list\|show <target>]` | `domain` | `specs` Layer | 浏览、按状态/关键词筛选规范文档或检视单篇元数据与上下游依赖 |
+| `wsctl adr [list\|show <target>]` | `domain` | `adr` Layer（兼通 `decisions` 模块） | 浏览、筛选 ADR 总索引与取代关系，或按编号/slug 检视单篇 ADR（`layers` 仓主显 `adr`，`decisions` 为隐藏兼容别名） |
+| `wsctl runbooks [list\|show <target>]` | `domain` | `runbooks` Layer | 浏览、按状态/关键词筛选运行手册或检视单篇元数据与上下游依赖 |
+| `wsctl plans [list\|show <target>]` | `domain` | `plans` Layer | 列出施工计划与上游契约漂移（默认 `active` + `proposed`，`--all` 含收口态），或按日期前缀/slug 检视单篇计划 |
+| `wsctl archive [list\|show <target>]` | `domain` | `archive` Layer | 浏览、按关键词筛选归档文档或检视单篇归档元信息与正文 |
+| `wsctl decisions` | `domain` | `decisions` 模块（兼通 `adr` Layer） | 传统知识仓主显的决策与 ADR 总索引；`layers` 仓退为隐藏兼容别名并与 `wsctl adr` 互通 |
+| `wsctl overview` | `domain` | `portfolio` | 输出多方向总览表 |
+| `wsctl milestones` | `domain` | `portfolio` | 按截止日合并排序输出方向里程碑与客户节点日历 |
+| `wsctl engagements` | `domain` | `projects` | 输出跨方向客户项目总表 |
+| `wsctl team [--csv <仓外路径>]` | `domain` | `team` | 输出人员视图；传 `--csv` 时导出带 UTF-8 BOM 的人员表到仓外路径 |
+| `wsctl weekly-draft` | `domain` | 传统知识工作区 | 汇总各方向现状、项目跟进、近 7 天重点事项日志与当前告警，输出周报底稿。`layers` 仓隐藏并在直接调用时返回 `WS-CFG-004`（退出码 `2`） |
+| `wsctl issue <list\|by-member\|show\|new\|log>` | `domain` | `issues` | 查询、创建与追加本地重点事项（`issues/ISS-NNNNN.md`）；传统仓与叠加了 `issues` 的 `layers` 仓均可见可用 |
+| `wsctl init [--preset team\|project\|repo]` | `tooling` | 无 | 在目标目录生成 `.ws.yaml` 模板与最小合法工作区/代码仓目录骨架（`preset` 仅为初始化脚手架，运行时不作为模式分支依据） |
+| `wsctl schema [entity]` | `tooling` | 无 | 列出全部 12 份内置实体 Schema（8 份知识仓 + 4 份代码仓 Layer）、输出结合 `.ws.yaml` 动态枚举的 Draft 2020-12 JSON Schema（或 `--format md`、`--raw`）、或通过 `--all --out <仓外目录>` 批量导出 |
+| `wsctl version` | `tooling` | 无 | 输出二进制版本号、Git Commit 与支持的 `schema_version` |
+
+### 5.6 退出码与模块/Layer 禁用契约
 
 - **`0`**：执行成功，且无 `ERROR`（非 `--strict` 模式下允许存在 `WARN`）。
 - **`1`**：校验或导出比对发现至少一条 `ERROR`，或在 `--strict` 模式下存在至少一条 `WARN`。
-- **`2`**：命令行参数错误、找不到 `.ws.yaml`、`.ws.yaml` 解析/版本门禁/Layer 配置冲突失败、调用当前仓库未启用模块或未挂载 Layer 的专属命令、目标路径违反仓外写入安全边界、或文件系统读写异常。
+- **`2`**：命令行参数错误（含非法 `--status`、`show` 未命中或歧义）、找不到 `.ws.yaml`、`.ws.yaml` 解析/版本门禁/Layer 配置冲突失败、调用当前仓库未启用模块或未挂载 Layer 的专属命令、目标路径违反仓外写入安全边界、或文件系统读写异常。
 
-当用户调用未开启模块或未挂载 Layer 的专属命令（例如在 `team: false` 的工作区运行 `wsctl team`，在未挂载 `plans` Layer 的仓库运行 `wsctl plans`，或在未挂载 `adr` 且 `decisions: false` 时运行 `wsctl adr`）时，CLI 必须立即返回退出码 `2`（`WS-CFG-004`）并输出明确的引导信息，说明需在 `.ws.yaml` 中开启对应模块或挂载对应 Layer，禁止输出空表格误导用户。
+当用户显式调用已被隐藏的未开启模块或未挂载 Layer 命令（例如在 `team: false` 的工作区运行 `wsctl team`，在未挂载 `runbooks` 的仓库运行 `wsctl runbooks`，或在纯 `layers` 仓运行 `wsctl issue` / `wsctl weekly-draft`）时，CLI 必须立即返回退出码 `2`（`WS-CFG-004`）并输出明确的引导信息，说明需在 `.ws.yaml` 中开启对应模块或挂载对应 Layer，禁止输出空表格误导用户。

@@ -4,7 +4,7 @@ summary: 第一阶段从 tools/ws.py 迁移至 wsctl Go CLI 的 M1-M4 拆解、�
 doc_type: plan
 plan_status: active
 created: 2026-12-02
-updated: 2026-12-12
+updated: 2026-12-14
 based_on:
   - docs/specs/01-architecture-and-contract.md
   - docs/specs/02-acceptance-spec.md
@@ -100,3 +100,5 @@ based_on:
 当前已具备进入第五节第 1 步（基准知识工作区 1 周双轨并行试跑）的全部技术前置条件，因此本计划保持 `plan_status: active`，暂不修改团队仓入口或移除 `tools/ws.py`。
 
 2026-12-12 复核：内置 Layer 插件扩展保留无 `layers:` 的知识仓装配行为，13 组对拍已通过。第五节的双轨试跑、切换与退役条件继续适用。
+
+2026-12-14 复核：v0.3 上下文感知动态菜单与五层统一只读子命令（ADR-0003）完全保持传统 `modules:` 知识仓命令面与 13 组对拍兼容，双轨试跑与退役门禁不受影响。

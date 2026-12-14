@@ -2,7 +2,7 @@
 title: wsctl CLI 验收标准规范
 summary: 定义 wsctl 的长期验收标准，包含五层验收金字塔、WS-* 规则覆盖矩阵、多形态真实仓（知识仓与工程代码仓）对拍规范、CLI 黑盒读写闭环与性能可调试性门槛
 doc_type: spec
-updated: 2026-12-12
+updated: 2026-12-14
 based_on:
   - docs/specs/01-architecture-and-contract.md
 ---
@@ -58,7 +58,7 @@ based_on:
 |---|---|
 | **Frontmatter 与日期（`WS-FM` / `WS-DATE`）** | 合法裸 ISO `2026-12-02`（正例）；缺少 `---` 边界、非法 YAML 缩进、frontmatter 为列表而非映射；带双引号 `"2026-12-02"` 或单引号 `'2026-12-02'`（必报 `WS-DATE-002` 并精确指向该行）；`2026-02-30` 非法日期；`next_review < updated`；`updated < created` |
 | **通用 Schema 与分类（`WS-SCHEMA`）** | `doc_status` 省略默认为 `active`；误用 `status`/`review_by`；各实体必填字段缺失；枚举值拼写错误；未声明的多余字段（`WS-SCHEMA-007` 且精确指向键名行号）；`x-ws-enum` 动态枚举注入；JSON Pointer 反查行号与全部 12 份内置 Schema 防漂移契约校验；孤立 `.md` 检测（传统仓全仓、`layers` 仓收敛至 `docs_root` 内且放行仓外代码目录与非 `.md` 随附文件）；人员 `blocks` 与 `former_blocks` 重叠；方向/项目引用不存在的人员 ID |
-| **标准 Layer 插件与配置（`WS-CFG` / `WS-PLAN` / `WS-DRIFT`）** | 5 个标准 Layer（`specs`/`adr`/`runbooks`/`plans`/`archive`）正常加载与自定义 `path` 覆盖（正例）；未知/重复 Layer ID、路径重叠或父子包含、与 `modules.decisions`/`modules.archive`/`modules.portfolio` 语义冲突（均报 `WS-CFG-005`）；`doc_type` 与所在层不匹配（`WS-SCHEMA-003`）；`specs`/`runbooks` 省略 `status` 默认 `active`（正例）；`archive` 非 `archived`（反例）；Plan 非 `YYYYMMDD-<slug>.md`（`WS-PLAN-001`）与 `updated < created`（`WS-DATE-004`）；`plan_status: active` 且上游 `based_on` 文档 `updated`/ADR `date` 更新时触发 `WS-DRIFT-001`（WARN），`completed` 计划不触发漂移（正例） |
+| **标准 Layer 插件与配置（`WS-CFG` / `WS-PLAN` / `WS-DRIFT`）** | 5 个标准 Layer（`specs`/`adr`/`runbooks`/`plans`/`archive`）正常加载与自定义 `path` 覆盖（正例）；每个 Layer 的 `CommandSpec` 元数据完整且合法状态与内置 Schema 对齐、`internal/layer` 零 `cobra` 依赖；未知/重复 Layer ID、路径重叠或父子包含、与 `modules.decisions`/`modules.archive`/`modules.portfolio` 语义冲突（均报 `WS-CFG-005`）；`doc_type` 与所在层不匹配（`WS-SCHEMA-003`）；`specs`/`runbooks` 省略 `status` 默认 `active`（正例）；`archive` 非 `archived`（反例）；Plan 非 `YYYYMMDD-<slug>.md`（`WS-PLAN-001`）与 `updated < created`（`WS-DATE-004`）；`plan_status: active` 且上游 `based_on` 文档 `updated`/ADR `date` 更新时触发 `WS-DRIFT-001`（WARN），`completed` 计划不触发漂移（正例） |
 | **链接、依赖 DAG 与路径（`WS-LINK` / `WS-PATH`）** | 合法相对路径、URL 编码中文文件名、带 `#anchor` 与带标题链接（正例）；fenced code 与行内代码内假链接及外链豁免（正例）；断链（`WS-LINK-001`）；`..` 跳出仓根（`WS-LINK-002`）；`active` 层（`specs`/`runbooks`）链向 `historical` 层内容页报 `WS-LINK-003`，而链接目录入口（`archive/`、`archive/README.md`）或 `record` 层（已收口 `plans`）历史引用放行（正例）；`based_on` 断链、非归档文档 `based_on` 归档页、2 节点与 3 节点循环依赖均报 `WS-LINK-004`；`layers` 仓实名路径（`/Users/<user>`、`/home/<user>`、`C:\Users\<user>`）及宿主盘符挂载路径（`/mnt/<drive>/`）报 `WS-PATH-001`，放行 `/users/me` 等 REST 路由、`~/` 与 `/tmp/` 通用路径、占位符、省略号和裸前缀，传统知识仓保持原检测口径；禁手写索引页（`WS-PATH-002`）在 `layers` 仓拦截表格行内直链受控非 `README.md` 文档并放行目录入口链接，传统仓保持拦截 `## 当前文档` |
 | **变更记录与体积期限（`WS-CHANGELOG` / `WS-LIMIT`）** | 倒序且首行日期等于 `updated`（正例）；缺失 `## 变更记录`、表头错误、空数据行、日期正序、首行日期与 `updated` 不一致；活动页超 `line_limit` 行（WARN）；`next_review` / 里程碑 / 客户项目逾期（WARN）；人员超 `people_stale_days` 未更新（WARN）；`references/` 与 `issues/ISS-NNNNN.md` 豁免 150 行上限与变更记录检查 |
 | **ADR 与归档链（`WS-ADR` / `WS-ARCHIVE`）** | 双向 `supersedes`/`superseded_by` 互指（正例）；`id` 与文件名前缀不一致；`scope` 与所在目录不一致；ADR 误填 `next_review`；仅单向指向或指向非 ADR 文件；归档页缺 `> 本页已` 首行墓碑；`superseded` 归档页 `superseded_by` 指向另一个归档页 |
@@ -91,9 +91,20 @@ based_on:
 6. **标准代码仓 Layer 脚手架与全链路闭环（`init --preset repo` -> 投影 -> 漂移 -> 导出）**
    - 在空临时目录执行 `wsctl init --preset repo`，立即运行 `wsctl check` 断言退出码 `0`（0 ERROR、0 WARN）。
    - 依次写入合法 `docs/specs/*.md`、`docs/adr/0001-*.md`、`docs/runbooks/*.md`、`docs/plans/YYYYMMDD-*.md`（含 `plan_status: active` 与 `based_on`）、`docs/archive/*.md` 及非受控的 `packages/demo/README.md` 与 `CLAUDE.md -> AGENTS.md` 软链。
-   - 串联执行 `wsctl check`、`wsctl index`、`wsctl index specs`、`wsctl index plans`、`wsctl status`、`wsctl adr`、`wsctl decisions`（断言与 `adr` 输出一致）、`wsctl plans`、`wsctl plans --all` 与 `wsctl export --out <仓外目录> [--check]`，断言均返回退出码 `0` 且不误报 `packages/` 与软链。
+   - 串联执行 `wsctl check`、`wsctl index`、`wsctl index specs`、`wsctl index plans`、`wsctl status`、`wsctl specs`、`wsctl runbooks`、`wsctl adr`、`wsctl decisions`（断言与 `adr` 输出一致）、`wsctl plans`、`wsctl plans --all`、`wsctl archive` 与 `wsctl export --out <仓外目录> [--check]`，断言均返回退出码 `0` 且不误报 `packages/` 与软链。
    - 将上游 Spec 的 `updated` 推进至晚于活跃 Plan 的 `updated`，断言 `wsctl check` 报 `WS-DRIFT-001`（非严格模式退出码 `0`，`--strict` 退出码 `1`），且 `wsctl status` 与 `wsctl plans` 均标出漂移提醒。
-   - 校验禁用拦截：在该代码仓运行 `wsctl team`、`wsctl overview`、`wsctl engagements`、`wsctl weekly-draft`，在裁剪掉 `plans` Layer 的仓运行 `wsctl plans`，断言均返回退出码 `2`（`WS-CFG-004`）。
+   - 校验禁用拦截：在该代码仓运行 `wsctl team`、`wsctl overview`、`wsctl engagements`、`wsctl weekly-draft`、`wsctl issue list`，在裁剪掉 `plans` 或 `runbooks` Layer 的仓运行 `wsctl plans` / `wsctl runbooks`，断言均返回退出码 `2`（`WS-CFG-004`）。
+7. **上下文感知动态菜单与五层统一只读子命令闭环（v0.3）**
+   - **多上下文 `--help` 菜单裁剪验证**：分别在 6 种上下文运行 `wsctl --help` 并断言可见分组与命令列表精确匹配：
+     1. 5 层代码仓：仅显示 `core`（`check`/`index`/`status`/`export`）、`domain`（`specs`/`adr`/`runbooks`/`plans`/`archive`）与 `tooling`（`init`/`schema`/`version`），绝不出现 `issue`/`team`/`overview`/`milestones`/`engagements`/`weekly-draft`/`decisions`。
+     2. 3 层代码仓（`specs` + `adr` + `plans`）：`domain` 仅出现 `specs`/`adr`/`plans`，绝不出现 `runbooks`/`archive` 及知识仓命令。
+     3. 混搭仓（`specs` + `adr` + `modules.issues: true`）：`domain` 出现 `specs`/`adr`/`issue`，不出现 `team`/`overview`/`weekly-draft`。
+     4. 传统多模块知识仓：`domain` 按启用模块显示 `overview`/`milestones`/`engagements`/`team`/`decisions`/`weekly-draft`/`issue`，绝不出现 `specs`/`adr`/`runbooks`/`plans`/`archive`。
+     5. 无 `.ws.yaml` 空目录与损坏 `.ws.yaml` 目录：`wsctl --help` 均返回退出码 `0`，仅显示 `core` 与 `tooling` 两组并附初始化提示。
+     6. 从仓外空目录传入 `wsctl --root <5层代码仓> --help`：菜单正确反映目标仓挂载的 5 个 Layer。
+   - **五层统一 `list` 与 `show` 闭环**：在 5 层代码仓逐一对 `specs`/`adr`/`runbooks`/`plans`/`archive` 验证：
+     - `wsctl <layer>` 与 `wsctl <layer> list` 输出一致；`--status` 合法多值过滤准确、非法枚举返回退出码 `2`；`--all` 展开默认隐藏的 `archived`/收口计划；`--q` 关键词过滤准确；`--format json` 可被 `jq` 解析且含 `layer`/`path`/`count`/`items`。
+     - `wsctl <layer> show <target>` 验证精确路径、slug、ADR 短编号（`1`/`0001`/`ADR-0001`）与 Plan 日期前缀匹配；验证 `referenced_by` 实时反算准确（上游 Spec `show` 可见引用它的 ADR 与 Plan）；验证 `--meta-only` 与 `--format json`；验证不存在目标与多篇歧义目标均返回退出码 `2`。
 
 ### 3.3 L3：多形态真实仓全量对拍与验证规范（Parity & Real-Repo Test）
 

@@ -2,7 +2,7 @@
 
 基于 Git 的 Markdown + YAML 结构化仓库文档与工作区治理 CLI（Go 实现）。在保持零数据库、纯文本单一事实源（SSOT）的前提下，通过 `.ws.yaml` 装配内置标准 Layer 插件（`specs`、`adr`、`runbooks`、`plans`、`archive`）或开关管理模块，统一覆盖团队/项目知识工作区与工程代码仓的文档校验、防漂移与实时索引投影。
 
-> **当前阶段**：v1（M1 至 M4 与内置 JSON Schema 引擎）与 v0.2 内置标准 Layer 插件已完成，`wsctl` 自身以 `specs`、`adr`、`plans` 三层自举运行。
+> **当前阶段**：v0.2 内置标准 Layer 插件与五平台静态发版已落地，v0.3 上下文感知动态菜单与五层统一只读子命令契约（[ADR-0003](docs/adr/0003-context-aware-cli-and-unified-layer-commands.md)）已定稿待施工；`wsctl` 自身以 `specs`、`adr`、`plans` 三层自举运行。
 
 ## 文档索引
 
@@ -18,25 +18,24 @@
 
 ## 命令树
 
-所有功能统一收口为 Cobra 子命令，通过仓库根目录 `.ws.yaml` 装配内置标准 Layer 或控制模块开关与枚举字典：
+CLI 按当前目录 `.ws.yaml` 自动裁剪并分为三组展示（`wsctl --help` 仅呈现本仓真正启用的领域命令；未启用命令隐藏但调用仍返回 `WS-CFG-004` 退出码 `2`，详见 [ADR-0003](docs/adr/0003-context-aware-cli-and-unified-layer-commands.md)）：
 
-| 命令 | 用途 |
-|---|---|
-| `wsctl check` | 全仓源数据与跨层/跨文件门禁校验（只读） |
-| `wsctl index [block\|layer]` | 实时投影全仓、指定方向（`portfolio`）或指定 Layer（`specs`/`adr`/`runbooks`/`plans`/`archive`）的文件地图 |
-| `wsctl status` | 输出内容状态、活跃事项/计划、契约漂移告警、草稿清单与复核排期摘要 |
-| `wsctl overview` | 输出投入方向总览（需开启 `portfolio`） |
-| `wsctl milestones` | 输出方向里程碑与客户节点日历（需开启 `portfolio`） |
-| `wsctl engagements` | 输出跨方向客户项目总表（需开启 `projects`） |
-| `wsctl team [--csv <仓外路径>]` | 输出人员视图或导出 UTF-8 BOM CSV（需开启 `team`） |
-| `wsctl decisions` / `wsctl adr` | 输出决策与 ADR 总索引（需开启 `decisions` 模块或挂载 `adr` Layer） |
-| `wsctl plans [--all]` | 输出施工计划与契约漂移清单（需挂载 `plans` Layer） |
-| `wsctl weekly-draft` | 汇总近期进展与逾期提醒，输出周报底稿（知识工作区） |
-| `wsctl export --out <仓外目录> [--check]` | 导出全部静态视图与 CSV 到仓库外目录 |
-| `wsctl issue <list\|by-member\|show\|new\|log>` | 查询、创建与追加本地重点事项（`issues/ISS-NNNNN.md`） |
-| `wsctl init [--preset team\|project\|repo]` | 初始化 `.ws.yaml` 与最小工作区或代码仓目录骨架 |
-| `wsctl schema [entity]` | 查看或导出内置实体 JSON Schema（8 份知识仓 + 4 份代码仓 Layer，可结合 `.ws.yaml` 动态枚举） |
-| `wsctl version` | 输出 CLI 版本与支持的 `.ws.yaml` `schema_version` |
+| 分组 | 命令 | 用途 |
+|---|---|---|
+| **工作区通用** | `wsctl check` | 全仓源数据与跨层/跨文件门禁校验（只读） |
+| **工作区通用** | `wsctl index [block\|layer]` | 实时投影全仓、指定方向（`portfolio`）或指定 Layer 的全景文件地图 |
+| **工作区通用** | `wsctl status` | 输出全仓健康态势：活跃计划、契约漂移告警、草稿、未定稿 ADR 与复核排期 |
+| **工作区通用** | `wsctl export --out <仓外目录> [--check]` | 导出全部静态视图与适用 CSV 到仓库外目录 |
+| **标准 Layer** | `wsctl specs [list\|show <target>]` | 浏览、按状态/关键词筛选规范文档或检视单篇元数据与上下游依赖（挂载 `specs`） |
+| **标准 Layer** | `wsctl adr [list\|show <target>]` | 浏览 ADR 总索引与取代关系或按编号检视单篇 ADR（挂载 `adr`，兼容 `decisions`） |
+| **标准 Layer** | `wsctl runbooks [list\|show <target>]` | 浏览、筛选运行手册或检视单篇元数据与上下游依赖（挂载 `runbooks`） |
+| **标准 Layer** | `wsctl plans [list\|show <target>]` | 列出施工计划与契约漂移（默认活跃/提议，`--all` 含收口态）或检视单篇（挂载 `plans`） |
+| **标准 Layer** | `wsctl archive [list\|show <target>]` | 浏览、筛选或检视归档历史文档（挂载 `archive`） |
+| **知识仓模块** | `wsctl overview` / `milestones` / `engagements` / `team` / `decisions` / `weekly-draft` | 多方向总览、里程碑、客户项目、人员视图、决策索引与周报底稿（按 `.ws.yaml` `modules:` 显现） |
+| **知识仓/混搭** | `wsctl issue <list\|by-member\|show\|new\|log>` | 查询、创建与追加本地重点事项（`issues/ISS-NNNNN.md`，开启 `modules.issues` 时显现） |
+| **工具与初始化** | `wsctl init [--preset team\|project\|repo]` | 初始化 `.ws.yaml` 与最小工作区或代码仓目录骨架 |
+| **工具与初始化** | `wsctl schema [entity]` | 查看或导出内置实体 JSON Schema（8 份知识仓 + 4 份代码仓 Layer） |
+| **工具与初始化** | `wsctl version` | 输出 CLI 版本与支持的 `.ws.yaml` `schema_version` |
 
 ## 安装与跨平台发行版
 
