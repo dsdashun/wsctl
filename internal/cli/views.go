@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/dsdashun/wsctl/internal/config"
+	"github.com/dsdashun/wsctl/internal/layer"
 	"github.com/dsdashun/wsctl/internal/renderer"
 	"github.com/spf13/cobra"
 )
@@ -212,17 +213,35 @@ func newTeamCmd(app *appCtx) *cobra.Command {
 
 func newDecisionsCmd(app *appCtx) *cobra.Command {
 	return &cobra.Command{
-		Use:     "decisions",
-		Aliases: []string{"adr"},
-		Short:   "输出根级决策与方向级 ADR 总索引",
-		Args:    cobra.NoArgs,
+		Use:   "decisions",
+		Short: "输出根级决策与方向级 ADR 总索引",
+		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			cfg, ws, col, _, timings, err := app.loadChecked(true)
 			if err != nil {
 				return err
 			}
-			if _, mounted := cfg.LayerMount("adr"); !mounted && !cfg.Modules.Decisions {
-				if cfg.HasLayers() || cmd.CalledAs() == "adr" {
+			if mount, mounted := cfg.LayerMount("adr"); mounted {
+				switch app.format {
+				case "", "md", "text", "json":
+				default:
+					return &ExitError{Code: 2, Msg: fmt.Sprintf("ERROR 不支持的输出格式：%q（支持 md 或 json）", app.format)}
+				}
+				plugin, _ := (layer.Registry{}).Lookup("adr")
+				t0 := time.Now()
+				out, err := renderer.RenderLayerList(mount, plugin.CommandSpec(), ws, renderer.LayerListFilter{}, app.format)
+				if err != nil {
+					return &ExitError{Code: 2, Msg: fmt.Sprintf("ERROR %v", err)}
+				}
+				app.printVerbose(cfg, ws, timings, "render", time.Since(t0))
+				fmt.Fprint(app.stdout, out)
+				if len(out) > 0 && out[len(out)-1] != '\n' {
+					fmt.Fprintln(app.stdout)
+				}
+				return app.strictCheck(col)
+			}
+			if !cfg.Modules.Decisions {
+				if cfg.HasLayers() {
 					return cfg.RequireLayer("adr")
 				}
 				return cfg.RequireModule("decisions")

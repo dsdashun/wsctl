@@ -10,6 +10,7 @@ import (
 
 	"github.com/dsdashun/wsctl/internal/config"
 	"github.com/dsdashun/wsctl/internal/diag"
+	"github.com/dsdashun/wsctl/internal/layer"
 	"github.com/dsdashun/wsctl/internal/loader"
 	"github.com/dsdashun/wsctl/internal/model"
 	"github.com/dsdashun/wsctl/internal/validator"
@@ -17,7 +18,7 @@ import (
 )
 
 var (
-	Version = "0.2.0"
+	Version = "0.3.0"
 	Commit  = "local"
 )
 
@@ -43,7 +44,8 @@ func Execute(args []string, stdout, stderr io.Writer) int {
 		stdout: stdout,
 		stderr: stderr,
 	}
-	rootCmd := newRootCmd(app)
+	probedCfg := probeConfig(args, Version)
+	rootCmd := newRootCmd(app, probedCfg)
 	rootCmd.SetArgs(args)
 	rootCmd.SetOut(stdout)
 	rootCmd.SetErr(stderr)
@@ -70,10 +72,13 @@ func Execute(args []string, stdout, stderr io.Writer) int {
 	return 2
 }
 
-func newRootCmd(app *appCtx) *cobra.Command {
+func newRootCmd(app *appCtx, probedCfg *config.Config) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "wsctl",
 		Short: "基于 Git 的 Markdown + YAML 结构化工作区管理 CLI",
+	}
+	if probedCfg == nil {
+		cmd.Long = "基于 Git 的 Markdown + YAML 结构化工作区管理 CLI。\n\n提示：当前目录未命中有效 .ws.yaml（无上下文模式），已隐藏领域命令；请使用 --root <dir> 指定工作区，或运行 wsctl init 初始化。"
 	}
 	cmd.PersistentFlags().StringVar(&app.rootFlag, "root", "", "显式指定工作区根目录")
 	cmd.PersistentFlags().StringVar(&app.todayStr, "today", "", "指定基准日期 YYYY-MM-DD")
@@ -81,23 +86,65 @@ func newRootCmd(app *appCtx) *cobra.Command {
 	cmd.PersistentFlags().BoolVar(&app.strict, "strict", false, "严格模式：存在提醒（WARN）时也返回非零退出码")
 	cmd.PersistentFlags().BoolVar(&app.verbose, "verbose", false, "打印配置命中、启用模块与阶段耗时")
 
-	cmd.AddCommand(
-		newVersionCmd(app),
-		newCheckCmd(app),
-		newIndexCmd(app),
-		newStatusCmd(app),
-		newOverviewCmd(app),
-		newMilestonesCmd(app),
-		newEngagementsCmd(app),
-		newTeamCmd(app),
-		newDecisionsCmd(app),
-		newPlansCmd(app),
-		newWeeklyDraftCmd(app),
-		newExportCmd(app),
-		newIssueCmd(app),
-		newInitCmd(app),
-		newSchemaCmd(app),
+	cmd.AddGroup(
+		&cobra.Group{ID: "core", Title: "工作区通用命令："},
 	)
+	hasContext := probedCfg != nil
+	hasLayers := hasContext && probedCfg.HasLayers()
+
+	var domainVisible bool
+	addDomain := func(c *cobra.Command, visible bool) {
+		if visible {
+			if !domainVisible {
+				cmd.AddGroup(&cobra.Group{ID: "domain", Title: "当前仓库领域命令："})
+				domainVisible = true
+			}
+			c.GroupID = "domain"
+		}
+		c.Hidden = !visible
+		cmd.AddCommand(c)
+	}
+
+	// Core commands (always visible)
+	checkCmd := newCheckCmd(app)
+	indexCmd := newIndexCmd(app)
+	statusCmd := newStatusCmd(app)
+	exportCmd := newExportCmd(app)
+	for _, c := range []*cobra.Command{checkCmd, indexCmd, statusCmd, exportCmd} {
+		c.GroupID = "core"
+		cmd.AddCommand(c)
+	}
+
+	// Domain commands: standard layers + traditional workspace modules
+	for _, plugin := range (layer.Registry{}).All() {
+		layerCmd := newLayerCmd(app, plugin)
+		mounted := false
+		if hasLayers {
+			_, mounted = probedCfg.LayerMount(plugin.ID())
+		}
+		addDomain(layerCmd, mounted)
+	}
+
+	addDomain(newOverviewCmd(app), hasContext && !hasLayers && probedCfg.Modules.Portfolio)
+	addDomain(newMilestonesCmd(app), hasContext && !hasLayers && probedCfg.Modules.Portfolio)
+	addDomain(newEngagementsCmd(app), hasContext && !hasLayers && probedCfg.Modules.Projects)
+	addDomain(newTeamCmd(app), hasContext && !hasLayers && probedCfg.Modules.Team)
+	addDomain(newDecisionsCmd(app), hasContext && !hasLayers && probedCfg.Modules.Decisions)
+	addDomain(newWeeklyDraftCmd(app), hasContext && !hasLayers)
+	addDomain(newIssueCmd(app), hasContext && probedCfg.Modules.Issues)
+
+	// Tooling commands (always visible)
+	cmd.AddGroup(&cobra.Group{ID: "tooling", Title: "初始化与工具命令："})
+	cmd.SetHelpCommandGroupID("tooling")
+	cmd.CompletionOptions.HiddenDefaultCmd = true
+	initCmd := newInitCmd(app)
+	schemaCmd := newSchemaCmd(app)
+	versionCmd := newVersionCmd(app)
+	for _, c := range []*cobra.Command{initCmd, schemaCmd, versionCmd} {
+		c.GroupID = "tooling"
+		cmd.AddCommand(c)
+	}
+
 	return cmd
 }
 
