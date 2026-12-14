@@ -2,7 +2,7 @@
 title: wsctl v0.3 上下文感知动态菜单与五层统一只读子命令施工计划
 summary: 基于 ADR-0003 落地按 .ws.yaml 动态裁剪的三组 CLI 菜单与 5 个标准 Layer 统一只读子命令（list/show），附分阶段 TDD 路线与五层验收方案
 doc_type: plan
-plan_status: proposed
+plan_status: completed
 created: 2026-12-14
 updated: 2026-12-14
 based_on:
@@ -100,3 +100,16 @@ e2e/
    - `wsctl` 自身 3 层自举仓运行 `wsctl --help` 仅显现 `specs`/`adr`/`plans`；运行 `wsctl specs show 01-architecture-and-contract --meta-only` 实时反算出全部下游 ADR 与 Plan 引用；运行 `wsctl adr show 3` 与 `wsctl plans --all --format json | jq .` 准确无误；`wsctl check --strict` 0 ERROR / 0 WARN。
    - 参考 5 层代码仓运行 `wsctl --help` 仅显现 `specs`/`adr`/`runbooks`/`plans`/`archive`，彻底清零 `issue`/`team`/`overview`/`milestones`/`engagements`/`weekly-draft`；逐一抽测 5 层 `list` / `show` 与 `--q` 过滤。
 4. **L5 性能与跨平台构建**：三仓冷启动仍 `< 100ms`（配置预探测仅读 1 个 `.ws.yaml`，开销 `< 1ms`）；`make build-all` 五平台零 CGo 构建与 `checksums.txt` 校验全绿。
+
+---
+
+## 四 实测验收记录
+
+| 验收层级 | 验证项 | 实测结果 | 结论 |
+|---|---|---|---|
+| **L1** | `go test -count=1 -race ./...`（含包依赖门禁与 5 层 `CommandSpec` 防漂移单测） | 全部测试包通过（0 竞态），`internal/layer` 零 `cobra` 依赖 | PASS |
+| **L2 / L4** | 黑盒集成测试（6 种上下文 `--help` 裁剪、`--root` 预探测、隐藏命令 `WS-CFG-004` 退码 `2`、5 层 `list`/`show` 全标志与错误边界） | 全部端到端黑盒用例通过 | PASS |
+| **L3（参考知识工作区）** | `make parity` 13 组全量对拍 + `--root ... --help` 菜单核查 | 13 组全 `PASS`，`--help` 仅展示传统模块命令，无 5 个 Layer 命令 | PASS |
+| **L3（本仓 3 层自举）** | `wsctl check --strict`、`wsctl --help`、`specs show ... --meta-only`、`adr show 3`、`plans --all --format json` | 0 ERROR / 0 WARN；`--help` 仅显现 `specs`/`adr`/`plans`；`referenced_by` 实时反算准确 | PASS |
+| **L3（参考 5 层代码仓）** | 只读实测 `--help`、`check --strict` 与 5 层 `list`/`--q`/`show` | `--help` 仅显现 `specs`/`adr`/`runbooks`/`plans`/`archive`，0 ERROR / 0 WARN | PASS |
+| **L5** | 三仓冷启动耗时（各 10 次）与五平台零 CGo 构建校验 | 知识仓中位 `60.80ms`、3 层自举仓 `14.00ms`、5 层代码仓 `28.25ms`（均 `< 100ms`）；五平台静态编译与 `sha256sum -c` 通过 | PASS |

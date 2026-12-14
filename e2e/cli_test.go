@@ -660,3 +660,235 @@ func TestLayerCombinationsAndFaults(t *testing.T) {
 	put(".ws.yaml", version+"layers: [\n")
 	run(2, "WS-CFG-000", "check")
 }
+
+func assertHelpMenu(t *testing.T, workdir string, extraArgs []string, wantGroup string, wantVisible, wantHidden []string) string {
+	t.Helper()
+	args := append(append([]string(nil), extraArgs...), "--help")
+	code, stdout, stderr := runCLI(t, workdir, args...)
+	if code != 0 {
+		t.Fatalf("%v exited %d: %s", args, code, stderr)
+	}
+	if wantGroup != "" && !strings.Contains(stdout, wantGroup) {
+		t.Fatalf("%v missing group %q:\n%s", args, wantGroup, stdout)
+	}
+	lines := strings.Split(stdout, "\n")
+	visibleCmds := make(map[string]bool)
+	for _, ln := range lines {
+		if strings.HasPrefix(ln, "  ") && !strings.HasPrefix(ln, "   ") {
+			fields := strings.Fields(ln)
+			if len(fields) > 0 && !strings.HasPrefix(fields[0], "-") {
+				visibleCmds[fields[0]] = true
+			}
+		}
+	}
+	for _, c := range wantVisible {
+		if !visibleCmds[c] {
+			t.Errorf("%v expected visible command %q, got visible=%v\n%s", args, c, visibleCmds, stdout)
+		}
+	}
+	for _, c := range wantHidden {
+		if visibleCmds[c] {
+			t.Errorf("%v unexpectedly showed hidden command %q\n%s", args, c, stdout)
+		}
+	}
+	return stdout
+}
+
+func TestV03DynamicMenuAndUnifiedLayers(t *testing.T) {
+	// 1. 5-layer code repo (--preset repo)
+	repo5 := t.TempDir()
+	if code, _, stderr := runCLI(t, repo5, "init", "--preset", "repo"); code != 0 {
+		t.Fatalf("init repo failed (%d): %s", code, stderr)
+	}
+	assertHelpMenu(t, repo5, nil, "当前仓库领域命令",
+		[]string{"check", "index", "status", "export", "specs", "adr", "runbooks", "plans", "archive", "init", "schema", "version"},
+		[]string{"issue", "team", "overview", "milestones", "engagements", "weekly-draft", "decisions"},
+	)
+
+	// 2. 3-layer code repo (specs + adr + plans)
+	repo3 := t.TempDir()
+	if err := os.WriteFile(filepath.Join(repo3, ".ws.yaml"), []byte("schema_version: 1\nmin_cli_version: 0.2.0\nlayers:\n  - id: specs\n  - id: adr\n  - id: plans\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	assertHelpMenu(t, repo3, nil, "当前仓库领域命令",
+		[]string{"check", "index", "status", "export", "specs", "adr", "plans", "init", "schema", "version"},
+		[]string{"runbooks", "archive", "issue", "team", "overview", "milestones", "engagements", "weekly-draft", "decisions"},
+	)
+	for _, hidden := range [][]string{{"runbooks"}, {"archive"}, {"team"}, {"overview"}, {"milestones"}, {"engagements"}, {"weekly-draft"}, {"issue", "list"}} {
+		code, _, stderr := runCLI(t, repo3, hidden...)
+		if code != 2 || !strings.Contains(stderr, "WS-CFG-004") {
+			t.Fatalf("hidden cmd %v expected exit 2 WS-CFG-004, got %d: %s", hidden, code, stderr)
+		}
+	}
+
+	// 3. Hybrid repo (specs + adr + modules.issues: true)
+	hybrid := t.TempDir()
+	if err := os.WriteFile(filepath.Join(hybrid, ".ws.yaml"), []byte("schema_version: 1\nmin_cli_version: 0.2.0\nlayers:\n  - id: specs\n  - id: adr\nmodules:\n  issues: true\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	assertHelpMenu(t, hybrid, nil, "当前仓库领域命令",
+		[]string{"check", "index", "status", "export", "specs", "adr", "issue", "init", "schema", "version"},
+		[]string{"runbooks", "plans", "archive", "team", "overview", "milestones", "engagements", "weekly-draft", "decisions"},
+	)
+
+	// 4. Traditional multi-module knowledge repo (--preset team)
+	teamRepo := t.TempDir()
+	if code, _, stderr := runCLI(t, teamRepo, "init", "--preset", "team", "--today", "2026-12-14"); code != 0 {
+		t.Fatalf("init team failed (%d): %s", code, stderr)
+	}
+	assertHelpMenu(t, teamRepo, nil, "当前仓库领域命令",
+		[]string{"check", "index", "status", "export", "overview", "milestones", "engagements", "team", "decisions", "weekly-draft", "issue", "init", "schema", "version"},
+		[]string{"specs", "adr", "runbooks", "plans", "archive"},
+	)
+	// Hidden adr alias still works in traditional repo with modules.decisions: true
+	if code, out, stderr := runCLI(t, teamRepo, "adr"); code != 0 || !strings.Contains(out, "决策") {
+		t.Fatalf("compat adr in team repo failed (%d): %s\n%s", code, stderr, out)
+	}
+
+	// 5. Empty dir & broken .ws.yaml dir -> exit 0, core + tooling only, no domain header, init hint
+	emptyDir := t.TempDir()
+	outEmpty := assertHelpMenu(t, emptyDir, nil, "初始化与工具命令",
+		[]string{"check", "index", "status", "export", "init", "schema", "version"},
+		[]string{"specs", "adr", "runbooks", "plans", "archive", "overview", "team", "issue", "decisions", "weekly-draft"},
+	)
+	if strings.Contains(outEmpty, "当前仓库领域命令") || !strings.Contains(outEmpty, "wsctl init") {
+		t.Fatalf("unexpected empty-dir help:\n%s", outEmpty)
+	}
+
+	brokenDir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(brokenDir, ".ws.yaml"), []byte("schema_version: [broken\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	outBroken := assertHelpMenu(t, brokenDir, nil, "初始化与工具命令",
+		[]string{"check", "index", "status", "export", "init", "schema", "version"},
+		[]string{"specs", "adr", "plans", "team", "issue"},
+	)
+	if strings.Contains(outBroken, "当前仓库领域命令") || !strings.Contains(outBroken, "wsctl init") {
+		t.Fatalf("unexpected broken-config help:\n%s", outBroken)
+	}
+
+	// 6. External dir with --root <5-layer-repo> --help
+	assertHelpMenu(t, emptyDir, []string{"--root", repo5}, "当前仓库领域命令",
+		[]string{"specs", "adr", "runbooks", "plans", "archive"},
+		[]string{"issue", "team", "overview", "decisions"},
+	)
+	assertHelpMenu(t, emptyDir, []string{"--root=" + repo3}, "当前仓库领域命令",
+		[]string{"specs", "adr", "plans"},
+		[]string{"runbooks", "archive", "issue", "team"},
+	)
+
+	// 7. 5-layer unified list & show black-box loop
+	put := func(rel, content string) {
+		t.Helper()
+		file := filepath.Join(repo5, rel)
+		if err := os.MkdirAll(filepath.Dir(file), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(file, []byte(content), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	put("docs/specs/01-core.md", "---\ntitle: 核心契约\nsummary: 核心规范摘要\ndoc_type: spec\nupdated: 2026-12-10\nstatus: active\n---\n\n核心正文内容。\n")
+	put("docs/specs/02-draft.md", "---\ntitle: 草稿设计\nsummary: 尚未定稿\ndoc_type: spec\nupdated: 2026-12-11\nstatus: draft\nbased_on: [docs/specs/01-core.md]\n---\n\n草稿正文。\n")
+	put("docs/specs/03-old.md", "---\ntitle: 废止规范\nsummary: 已归档状态\ndoc_type: spec\nupdated: 2026-12-09\nstatus: archived\n---\n\n旧规范正文。\n")
+	put("docs/specs/nested/01-core.md", "---\ntitle: 嵌套核心\nsummary: 歧义碰撞测试\ndoc_type: spec\nupdated: 2026-12-10\n---\n\n嵌套正文。\n")
+	put("docs/adr/0001-arch.md", "---\ntitle: 架构选型\nsummary: 核心决策\ndoc_type: adr\nid: \"0001\"\ndecision_status: accepted\ndate: 2026-12-12\nsupersedes: []\nsuperseded_by: \"\"\nbased_on: [docs/specs/01-core.md]\n---\n\nADR 正文。\n")
+	put("docs/runbooks/deploy.md", "---\ntitle: 发布手册\nsummary: 静态二进制发布\ndoc_type: runbook\nupdated: 2026-12-12\n---\n\n手册正文。\n")
+	put("docs/plans/20261212-work.md", "---\ntitle: 施工计划一\nsummary: 进行中计划\ndoc_type: plan\nplan_status: active\ncreated: 2026-12-11\nupdated: 2026-12-13\nbased_on: [docs/specs/01-core.md]\n---\n\n计划正文。\n")
+	put("docs/plans/20261201-done.md", "---\ntitle: 已完成计划\nsummary: 收口计划\ndoc_type: plan\nplan_status: completed\ncreated: 2026-12-01\nupdated: 2026-12-05\n---\n\n已完成。\n")
+	put("docs/archive/history.md", "---\ntitle: 历史记录\nsummary: 归档留痕\ndoc_type: archive\nstatus: archived\nupdated: 2026-12-01\n---\n\n归档正文。\n")
+
+	if code, _, stderr := runCLI(t, repo5, "check", "--strict"); code != 0 {
+		t.Fatalf("repo5 check --strict failed (%d): %s", code, stderr)
+	}
+
+	// <layer> == <layer> list + JSON output
+	for _, l := range []string{"specs", "adr", "runbooks", "plans", "archive"} {
+		c1, o1, e1 := runCLI(t, repo5, l)
+		c2, o2, e2 := runCLI(t, repo5, l, "list")
+		if c1 != 0 || c2 != 0 || o1 != o2 {
+			t.Fatalf("%s vs %s list mismatch: (%d,%d) err1=%s err2=%s", l, l, c1, c2, e1, e2)
+		}
+		cJSON, outJSON, errJSON := runCLI(t, repo5, l, "list", "--format", "json")
+		if cJSON != 0 {
+			t.Fatalf("%s list --format json failed (%d): %s", l, cJSON, errJSON)
+		}
+		var listObj map[string]any
+		if err := json.Unmarshal([]byte(outJSON), &listObj); err != nil {
+			t.Fatalf("%s invalid json: %v\n%s", l, err, outJSON)
+		}
+		if listObj["layer"] != l || listObj["path"] == "" || listObj["count"] == nil || listObj["items"] == nil {
+			t.Fatalf("%s list json missing keys: %+v", l, listObj)
+		}
+	}
+
+	// --status multi-value, --all, --q, invalid --status -> exit 2
+	if code, out, _ := runCLI(t, repo5, "specs", "--status", "draft,archived"); code != 0 ||
+		!strings.Contains(out, "02-draft.md") || !strings.Contains(out, "03-old.md") || strings.Contains(out, "01-core.md") {
+		t.Fatalf("specs --status draft,archived unexpected (%d):\n%s", code, out)
+	}
+	if code, out, _ := runCLI(t, repo5, "specs", "--all"); code != 0 || !strings.Contains(out, "03-old.md") {
+		t.Fatalf("specs --all missing archived spec (%d):\n%s", code, out)
+	}
+	if code, out, _ := runCLI(t, repo5, "plans", "--all", "--q", "收口"); code != 0 ||
+		!strings.Contains(out, "20261201-done.md") || strings.Contains(out, "20261212-work.md") {
+		t.Fatalf("plans --all --q unexpected (%d):\n%s", code, out)
+	}
+	if code, _, stderr := runCLI(t, repo5, "specs", "--status", "bogus"); code != 2 || !strings.Contains(stderr, "active") {
+		t.Fatalf("invalid --status expected exit 2, got %d: %s", code, stderr)
+	}
+
+	// show resolution, referenced_by, --meta-only, --format json, missing & ambiguity -> exit 2
+	code, metaOut, stderr := runCLI(t, repo5, "specs", "show", "docs/specs/01-core.md", "--meta-only")
+	if code != 0 {
+		t.Fatalf("specs show --meta-only failed (%d): %s", code, stderr)
+	}
+	for _, wantRef := range []string{"docs/specs/02-draft.md", "docs/adr/0001-arch.md", "docs/plans/20261212-work.md"} {
+		if !strings.Contains(metaOut, wantRef) {
+			t.Errorf("specs show missing referenced_by %q:\n%s", wantRef, metaOut)
+		}
+	}
+	if strings.Contains(metaOut, "核心正文内容。") {
+		t.Errorf("--meta-only leaked body:\n%s", metaOut)
+	}
+
+	code, showJSON, stderr := runCLI(t, repo5, "specs", "show", "docs/specs/01-core.md", "--meta-only", "--format", "json")
+	if code != 0 {
+		t.Fatalf("specs show json failed (%d): %s", code, stderr)
+	}
+	var showObj map[string]any
+	if err := json.Unmarshal([]byte(showJSON), &showObj); err != nil {
+		t.Fatalf("invalid show json: %v", err)
+	}
+	if _, hasBody := showObj["body"]; hasBody {
+		t.Fatalf("--meta-only json must omit body: %s", showJSON)
+	}
+	if refs, ok := showObj["referenced_by"].([]any); !ok || len(refs) != 3 {
+		t.Fatalf("expected 3 referenced_by, got %v", showObj["referenced_by"])
+	}
+
+	// ADR short IDs & Plan date prefix
+	for _, target := range []string{"1", "0001", "ADR-0001"} {
+		if code, out, stderr := runCLI(t, repo5, "adr", "show", target); code != 0 || !strings.Contains(out, "ADR 正文。") {
+			t.Fatalf("adr show %s failed (%d): %s\n%s", target, code, stderr, out)
+		}
+	}
+	if code, out, stderr := runCLI(t, repo5, "plans", "show", "20261212"); code != 0 || !strings.Contains(out, "计划正文。") {
+		t.Fatalf("plans show 20261212 failed (%d): %s\n%s", code, stderr, out)
+	}
+	if code, out, stderr := runCLI(t, repo5, "runbooks", "show", "deploy"); code != 0 || !strings.Contains(out, "手册正文。") {
+		t.Fatalf("runbooks show deploy failed (%d): %s\n%s", code, stderr, out)
+	}
+	if code, out, stderr := runCLI(t, repo5, "archive", "show", "history"); code != 0 || !strings.Contains(out, "归档正文。") {
+		t.Fatalf("archive show history failed (%d): %s\n%s", code, stderr, out)
+	}
+
+	// Missing & Ambiguous -> exit 2
+	if code, _, _ := runCLI(t, repo5, "specs", "show", "non-existent"); code != 2 {
+		t.Fatalf("missing target expected exit 2, got %d", code)
+	}
+	if code, _, stderr := runCLI(t, repo5, "specs", "show", "01-core"); code != 2 ||
+		!strings.Contains(stderr, "docs/specs/01-core.md") || !strings.Contains(stderr, "docs/specs/nested/01-core.md") {
+		t.Fatalf("ambiguous target expected exit 2 with candidates, got %d: %s", code, stderr)
+	}
+}

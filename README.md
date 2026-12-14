@@ -2,7 +2,7 @@
 
 基于 Git 的 Markdown + YAML 结构化仓库文档与工作区治理 CLI（Go 实现）。在保持零数据库、纯文本单一事实源（SSOT）的前提下，通过 `.ws.yaml` 装配内置标准 Layer 插件（`specs`、`adr`、`runbooks`、`plans`、`archive`）或开关管理模块，统一覆盖团队/项目知识工作区与工程代码仓的文档校验、防漂移与实时索引投影。
 
-> **当前阶段**：v0.2 内置标准 Layer 插件与五平台静态发版已落地，v0.3 上下文感知动态菜单与五层统一只读子命令契约（[ADR-0003](docs/adr/0003-context-aware-cli-and-unified-layer-commands.md)）已定稿待施工；`wsctl` 自身以 `specs`、`adr`、`plans` 三层自举运行。
+> **当前阶段**：v0.3 上下文感知动态菜单与五层统一只读子命令（[ADR-0003](docs/adr/0003-context-aware-cli-and-unified-layer-commands.md)）已完成并落地，支持按 `.ws.yaml` 自动裁剪三组命令菜单与统一 `list`/`show` 检视；`wsctl` 自身以 `specs`、`adr`、`plans` 三层自举运行。
 
 ## 文档索引
 
