@@ -253,6 +253,26 @@ func TestRenderLayerListAndShow(t *testing.T) {
 		t.Errorf("unexpected list JSON payload: %+v", listPayload)
 	}
 
+	// Filtered plans list (e.g. --status completed) must not leak unrelated active plan drifts
+	completedMD, err := RenderLayerList(plansMount, plansPlugin.CommandSpec(), ws, LayerListFilter{Statuses: []string{"completed"}, HasStatus: true}, "md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(completedMD, "WS-DRIFT-001") {
+		t.Errorf("filtered completed plans MD should not include unrelated drift:\n%s", completedMD)
+	}
+	completedJSON, err := RenderLayerList(plansMount, plansPlugin.CommandSpec(), ws, LayerListFilter{Statuses: []string{"completed"}, HasStatus: true}, "json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var completedPayload LayerListPayload
+	if err := json.Unmarshal([]byte(completedJSON), &completedPayload); err != nil {
+		t.Fatalf("invalid filtered plans JSON: %v", err)
+	}
+	if len(completedPayload.Drifts) != 0 {
+		t.Errorf("filtered completed plans JSON should omit unrelated drifts, got %+v", completedPayload.Drifts)
+	}
+
 	// 3. Markdown & JSON show (with & without --meta-only)
 	specsMount, _ := cfg.LayerMount("specs")
 	specsPlugin, _ := reg.Lookup("specs")

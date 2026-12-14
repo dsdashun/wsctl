@@ -79,7 +79,7 @@ func newIndexCmd(app *appCtx) *cobra.Command {
 func newStatusCmd(app *appCtx) *cobra.Command {
 	return &cobra.Command{
 		Use:   "status",
-		Short: "输出内容状态、草稿清单与复核排期",
+		Short: "输出全仓健康态势、活跃事项/计划与告警摘要",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			cfg, ws, col, _, timings, err := app.loadChecked(true)
@@ -288,7 +288,7 @@ func newExportCmd(app *appCtx) *cobra.Command {
 	var checkOnly bool
 	cmd := &cobra.Command{
 		Use:   "export",
-		Short: "导出全部静态视图与 CSV 到仓库外目录",
+		Short: "导出全部静态视图到仓库外目录",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if outDir == "" {

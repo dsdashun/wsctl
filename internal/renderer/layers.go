@@ -256,10 +256,31 @@ func encodeJSONString(v any) (string, error) {
 	return buf.String(), nil
 }
 
+func filterDriftsForDocs(drifts []model.DriftNotice, docs []model.LayerDoc) []model.DriftNotice {
+	if len(drifts) == 0 || len(docs) == 0 {
+		return nil
+	}
+	matched := make(map[string]bool, len(docs))
+	for _, doc := range docs {
+		matched[doc.Path] = true
+	}
+	var out []model.DriftNotice
+	for _, notice := range drifts {
+		if matched[notice.Plan] {
+			out = append(out, notice)
+		}
+	}
+	return out
+}
+
 func RenderLayerList(mount config.LayerMount, spec layer.CommandSpec, ws *model.Workspace, filter LayerListFilter, format string) (string, error) {
 	docs, err := FilterLayerDocs(spec, layerDocs(ws, mount.ID), filter)
 	if err != nil {
 		return "", err
+	}
+	var matchedDrifts []model.DriftNotice
+	if mount.ID == "plans" {
+		matchedDrifts = filterDriftsForDocs(ws.Drifts, docs)
 	}
 	switch format {
 	case "", "md", "text":
@@ -302,7 +323,7 @@ func RenderLayerList(mount config.LayerMount, spec layer.CommandSpec, ws *model.
 				}
 			}
 			out.WriteByte('\n')
-			writeDrifts(&out, ws.Drifts)
+			writeDrifts(&out, matchedDrifts)
 		default:
 			if len(docs) == 0 {
 				out.WriteString("暂无文档。\n\n")
@@ -348,8 +369,8 @@ func RenderLayerList(mount config.LayerMount, spec layer.CommandSpec, ws *model.
 			Count: len(items),
 			Items: items,
 		}
-		if mount.ID == "plans" && len(ws.Drifts) > 0 {
-			payload.Drifts = ws.Drifts
+		if mount.ID == "plans" && len(matchedDrifts) > 0 {
+			payload.Drifts = matchedDrifts
 		}
 		return encodeJSONString(payload)
 
