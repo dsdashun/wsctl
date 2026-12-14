@@ -7,6 +7,7 @@ import (
 	"path"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 
@@ -22,6 +23,18 @@ type builtin struct {
 	mount           config.LayerMount
 	role            model.LayerRole
 	schema, docType string
+}
+
+var standardOrder = []string{"specs", "adr", "runbooks", "plans", "archive"}
+
+func (r Registry) All() []Layer {
+	out := make([]Layer, 0, len(standardOrder))
+	for _, id := range standardOrder {
+		if l, ok := r.Lookup(id); ok {
+			out = append(out, l)
+		}
+	}
+	return out
 }
 
 func (Registry) Lookup(id string) (Layer, bool) {
@@ -50,6 +63,52 @@ func (p builtin) DefaultPath() string   { return p.mount.Path }
 func (p builtin) DefaultTitle() string  { return p.mount.Title }
 func (p builtin) Role() model.LayerRole { return p.role }
 func (p builtin) SchemaID() string      { return p.schema }
+
+func (p builtin) CommandSpec() CommandSpec {
+	var spec CommandSpec
+	switch p.ID() {
+	case "specs":
+		spec = CommandSpec{
+			Use:             "specs",
+			Short:           "浏览、筛选规范文档或检视单篇元数据与依赖",
+			AllowedStatuses: []string{"active", "draft", "archived"},
+			DefaultStatuses: []string{"active", "draft"},
+		}
+	case "adr":
+		spec = CommandSpec{
+			Use:             "adr",
+			Short:           "浏览 ADR 总索引与取代关系或按编号检视单篇 ADR",
+			AllowedStatuses: []string{"proposed", "accepted", "superseded", "rejected"},
+			DefaultStatuses: []string{"proposed", "accepted", "superseded", "rejected"},
+			HasIDPrefix:     true,
+		}
+	case "runbooks":
+		spec = CommandSpec{
+			Use:             "runbooks",
+			Short:           "浏览、筛选运行手册或检视单篇元数据与依赖",
+			AllowedStatuses: []string{"active", "draft", "archived"},
+			DefaultStatuses: []string{"active", "draft"},
+		}
+	case "plans":
+		spec = CommandSpec{
+			Use:             "plans",
+			Short:           "列出施工计划与契约漂移或检视单篇计划",
+			AllowedStatuses: []string{"proposed", "active", "completed", "superseded", "dropped"},
+			DefaultStatuses: []string{"active", "proposed"},
+			HasDatePrefix:   true,
+		}
+	case "archive":
+		spec = CommandSpec{
+			Use:             "archive",
+			Short:           "浏览、筛选或检视归档历史文档",
+			AllowedStatuses: []string{"archived"},
+			DefaultStatuses: []string{"archived"},
+		}
+	}
+	spec.AllowedStatuses = slices.Clone(spec.AllowedStatuses)
+	spec.DefaultStatuses = slices.Clone(spec.DefaultStatuses)
+	return spec
+}
 
 func (p builtin) Load(cfg *config.Config, mount config.LayerMount, schemas *schema.Set, col *diag.Collector) ([]model.LayerDoc, []model.Decision) {
 	var docs []model.LayerDoc
@@ -121,7 +180,7 @@ func (p builtin) Load(cfg *config.Config, mount config.LayerMount, schemas *sche
 			line, column := fm.FieldPos("doc_type")
 			col.Errorf("WS-SCHEMA-003", rel, line, column, "doc_type 应为 %s", p.docType)
 		}
-		doc := model.LayerDoc{Path: rel, LayerID: p.ID(), Role: p.role}
+		doc := model.LayerDoc{Path: rel, LayerID: p.ID(), Role: p.role, Body: fm.Body}
 		doc.Title, _ = fm.String("title")
 		doc.Summary, _ = fm.String("summary")
 		doc.Updated = fieldDate(fm, "updated")
@@ -153,6 +212,9 @@ func (p builtin) Load(cfg *config.Config, mount config.LayerMount, schemas *sche
 				old = append(old, ref.Path)
 			}
 			next, _ := fm.String("superseded_by")
+			doc.ID = id
+			doc.Supersedes = old
+			doc.SupersededBy = next
 			decisions = append(decisions, model.Decision{ID: id, Title: doc.Title, Summary: doc.Summary, DecisionStatus: doc.Status, Date: doc.Updated, HasDate: !doc.Updated.IsZero(), Supersedes: old, SupersededBy: next, Path: rel, AbsPath: filepath.Join(cfg.Root, filepath.FromSlash(rel))})
 			positions[rel] = fm
 		}

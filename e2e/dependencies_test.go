@@ -33,3 +33,18 @@ func TestLayerDependencyDirection(t *testing.T) {
 		}
 	}
 }
+
+func TestLayerZeroCobraDependency(t *testing.T) {
+	cmd := exec.Command("go", "list", "-deps", "./internal/layer")
+	cmd.Dir = ".."
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		t.Fatalf("go list -deps ./internal/layer: %v\n%s", err, out)
+	}
+	for _, line := range strings.Split(string(out), "\n") {
+		dep := strings.TrimSpace(line)
+		if dep == "github.com/spf13/cobra" || strings.HasPrefix(dep, "github.com/spf13/cobra/") {
+			t.Fatalf("internal/layer must not depend on cobra, found %q", dep)
+		}
+	}
+}

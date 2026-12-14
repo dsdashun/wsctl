@@ -1,8 +1,11 @@
 package layer
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
+	"reflect"
+	"slices"
 	"testing"
 
 	"github.com/dsdashun/wsctl/internal/config"
@@ -143,5 +146,78 @@ func TestInvalidLayerFieldsDoNotInventDatesOrReferences(t *testing.T) {
 				t.Errorf("expected %s, got %v", tc.want, col.All())
 			}
 		})
+	}
+}
+
+func TestLayerCommandSpecContract(t *testing.T) {
+	plugins := (Registry{}).All()
+	wantIDs := []string{"specs", "adr", "runbooks", "plans", "archive"}
+	if len(plugins) != len(wantIDs) {
+		t.Fatalf("expected %d standard layers, got %d", len(wantIDs), len(plugins))
+	}
+	wantDefaults := map[string][]string{
+		"specs":    {"active", "draft"},
+		"runbooks": {"active", "draft"},
+		"adr":      {"proposed", "accepted", "superseded", "rejected"},
+		"plans":    {"active", "proposed"},
+		"archive":  {"archived"},
+	}
+	statusField := map[string]string{
+		"specs":    "status",
+		"runbooks": "status",
+		"adr":      "decision_status",
+		"plans":    "plan_status",
+		"archive":  "status",
+	}
+
+	for i, plugin := range plugins {
+		id := plugin.ID()
+		if id != wantIDs[i] {
+			t.Errorf("All()[%d].ID() = %q, want %q", i, id, wantIDs[i])
+		}
+		spec := plugin.CommandSpec()
+		if spec.Use != id {
+			t.Errorf("%s: CommandSpec.Use = %q, want %q", id, spec.Use, id)
+		}
+		if spec.Short == "" {
+			t.Errorf("%s: CommandSpec.Short must not be empty", id)
+		}
+		if spec.HasIDPrefix != (id == "adr") {
+			t.Errorf("%s: HasIDPrefix = %v, want %v", id, spec.HasIDPrefix, id == "adr")
+		}
+		if spec.HasDatePrefix != (id == "plans") {
+			t.Errorf("%s: HasDatePrefix = %v, want %v", id, spec.HasDatePrefix, id == "plans")
+		}
+
+		// Extract allowed statuses directly from embedded JSON Schema to prevent drift.
+		raw, err := schema.RawJSON(plugin.SchemaID())
+		if err != nil {
+			t.Fatalf("%s: RawJSON(%q): %v", id, plugin.SchemaID(), err)
+		}
+		var doc map[string]any
+		if err := json.Unmarshal(raw, &doc); err != nil {
+			t.Fatalf("%s: unmarshal schema: %v", id, err)
+		}
+		props := doc["properties"].(map[string]any)
+		prop := props[statusField[id]].(map[string]any)
+		var schemaStatuses []string
+		if enumRaw, ok := prop["enum"].([]any); ok {
+			for _, item := range enumRaw {
+				schemaStatuses = append(schemaStatuses, item.(string))
+			}
+		} else if c, ok := prop["const"].(string); ok {
+			schemaStatuses = []string{c}
+		}
+		if !reflect.DeepEqual(spec.AllowedStatuses, schemaStatuses) {
+			t.Errorf("%s: AllowedStatuses = %v, schema has %v", id, spec.AllowedStatuses, schemaStatuses)
+		}
+		if !reflect.DeepEqual(spec.DefaultStatuses, wantDefaults[id]) {
+			t.Errorf("%s: DefaultStatuses = %v, want %v", id, spec.DefaultStatuses, wantDefaults[id])
+		}
+		for _, def := range spec.DefaultStatuses {
+			if !slices.Contains(spec.AllowedStatuses, def) {
+				t.Errorf("%s: default status %q not in AllowedStatuses %v", id, def, spec.AllowedStatuses)
+			}
+		}
 	}
 }

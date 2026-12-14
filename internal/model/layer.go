@@ -17,15 +17,19 @@ type DocumentRef struct {
 }
 
 type LayerDoc struct {
-	Path    string
-	LayerID string
-	Role    LayerRole
-	Title   string
-	Summary string
-	Status  string
-	Created time.Time
-	Updated time.Time
-	BasedOn []DocumentRef
+	Path         string
+	LayerID      string
+	Role         LayerRole
+	ID           string
+	Title        string
+	Summary      string
+	Status       string
+	Created      time.Time
+	Updated      time.Time
+	BasedOn      []DocumentRef
+	Supersedes   []string
+	SupersededBy string
+	Body         string
 }
 
 type DriftNotice struct {
